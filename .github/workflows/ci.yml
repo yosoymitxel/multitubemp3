@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php-tests:
+    name: PHP tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, bcmath, ctype, fileinfo, json, pdo_sqlite, tokenizer, xml
+          coverage: none
+      - name: Validate Composer configuration
+        run: composer validate --no-check-publish
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Prepare application
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+      - name: Run PHPUnit
+        run: php artisan test
+
+  frontend-build:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 18
+          cache: npm
+      - name: Install Node dependencies
+        run: npm ci
+      - name: Build assets
+        run: npm run production
+      - name: Check downloader script syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          source = Path('resources/views/inicio.blade.php').read_text()
+          scripts = re.findall(r'<script>(.*?)</script>', source, re.S)
+          assert len(scripts) == 1, 'Expected one inline downloader script'
+          Path('/tmp/downloader.js').write_text(scripts[0])
+          PY
+          node --check /tmp/downloader.js
+
+  download-engine-smoke:
+    name: Download engine container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+      - name: Start and check YTDL-UI
+        run: |
+          docker run -d --pull always --name ytdl-ui-ci \
+            -p 127.0.0.1:5000:5000 \
+            -e YTDLUI_HOST=0.0.0.0 \
+            -e YTDLUI_PORT=5000 \
+            -e YTDLUI_ADMIN_ENABLED=false \
+            -e YTDLUI_ALLOWED_SITES=youtube.com,youtu.be \
+            ghcr.io/justayden/ytdl-ui:2.5.0
+          trap 'docker rm -f ytdl-ui-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:5000/api/health -o /tmp/ytdl-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python3 - <<'PY'
+          import json
+          data = json.load(open('/tmp/ytdl-health.json'))
+          assert data.get('ok') is True, data
+          assert data.get('ytdlp') is True, data
+          print('YTDL-UI health OK:', data.get('version'))
+          PY
+          code=$(curl -sS -o /tmp/ytdl-rejection.json -w '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            -d '{"url":"http://127.0.0.1/"}' \
+            http://127.0.0.1:5000/api/info)
+          test "$code" = "400"
