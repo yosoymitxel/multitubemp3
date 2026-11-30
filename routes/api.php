@@ -1,19 +1,21 @@
 <?php
 
+use App\Http\Controllers\DownloadEngineController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-
-/*
-|--------------------------------------------------------------------------
-| API Routes
-|--------------------------------------------------------------------------
-|
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| is assigned the "api" middleware group. Enjoy building your API!
-|
-*/
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
+
+Route::prefix('download-engine')
+    ->middleware('throttle:120,1')
+    ->group(function () {
+        Route::post('/info', [DownloadEngineController::class, 'info']);
+        Route::post('/jobs', [DownloadEngineController::class, 'store']);
+        Route::get('/jobs', [DownloadEngineController::class, 'jobs']);
+        Route::delete('/jobs/{id}', [DownloadEngineController::class, 'cancel'])
+            ->where('id', '[A-Za-z0-9_-]+');
+        Route::get('/jobs/{id}/file', [DownloadEngineController::class, 'file'])
+            ->where('id', '[A-Za-z0-9_-]+');
+    });
