@@ -21,6 +21,56 @@ class DownloadEngineTest extends TestCase
         ])->assertOk()->assertJsonPath('title', 'Test video');
     }
 
+    public function test_playlist_metadata_is_forwarded_for_preview()
+    {
+        Http::fake([
+            'http://ytdl-ui:5000/api/info' => Http::response([
+                'title' => 'Test playlist',
+                'type' => 'playlist',
+                'count' => 2,
+                'max_items' => 100,
+                'entries' => [
+                    ['index' => 1, 'title' => 'First track', 'duration_str' => '1:20'],
+                    ['index' => 2, 'title' => 'Second track', 'duration_str' => '2:10'],
+                ],
+            ], 200),
+        ]);
+
+        $this->postJson('/api/download-engine/info', [
+            'url' => 'https://www.youtube.com/playlist?list=PL123',
+        ])->assertOk()
+            ->assertJsonPath('type', 'playlist')
+            ->assertJsonPath('entries.1.index', 2)
+            ->assertJsonPath('entries.1.title', 'Second track');
+    }
+
+    public function test_selected_playlist_items_and_title_are_forwarded()
+    {
+        Http::fake([
+            'http://ytdl-ui:5000/api/jobs' => Http::response([
+                'id' => 'Abcdefghijklmnopqrstuv',
+                'status' => 'queued',
+                'progress' => 0,
+            ], 201),
+        ]);
+
+        $this->postJson('/api/download-engine/jobs', [
+            'url' => 'https://www.youtube.com/playlist?list=PL123',
+            'format' => 'mp3',
+            'quality' => '192k',
+            'playlist' => true,
+            'items' => [1, 3],
+            'title' => 'Selected tracks',
+        ])->assertStatus(201)->assertJsonPath('id', 'Abcdefghijklmnopqrstuv');
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'http://ytdl-ui:5000/api/jobs'
+                && $request['playlist'] === true
+                && $request['items'] === [1, 3]
+                && $request['title'] === 'Selected tracks';
+        });
+    }
+
     public function test_external_domains_are_rejected_before_network_access()
     {
         Http::fake();

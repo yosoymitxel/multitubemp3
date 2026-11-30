@@ -95,6 +95,20 @@
         margin-top: .75rem;
         background: #fff;
     }
+    #multitube-downloader .mt-preview { margin-top: 1rem; }
+    #multitube-downloader .mt-preview-group { border-top: 1px solid #dbe3ef; margin-top: 1rem; padding-top: 1rem; }
+    #multitube-downloader .mt-preview-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem .75rem; }
+    #multitube-downloader .mt-preview-title { margin: 0; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+    #multitube-downloader .mt-preview-meta { color: #64748b; font-size: .875rem; margin: .35rem 0; }
+    #multitube-downloader .mt-preview-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+    #multitube-downloader .mt-secondary { min-height: 44px; padding: .45rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; }
+    #multitube-downloader .mt-track-list { max-height: 22rem; overflow-x: hidden; overflow-y: auto; border: 1px solid #dbe3ef; border-radius: 9px; }
+    #multitube-downloader .mt-track { display: flex; align-items: flex-start; gap: .65rem; margin: 0; padding: .6rem .75rem; border-bottom: 1px solid #e2e8f0; font-weight: 400; }
+    #multitube-downloader .mt-track:last-child { border-bottom: 0; }
+    #multitube-downloader .mt-track input { flex: 0 0 auto; width: 1rem; height: 1rem; margin: .18rem 0 0; }
+    #multitube-downloader .mt-track-text { display: block; min-width: 0; overflow-wrap: anywhere; }
+    #multitube-downloader .mt-track-name { display: block; color: #172033; }
+    #multitube-downloader .mt-track-duration { display: block; margin-top: .15rem; color: #64748b; font-size: .8rem; }
     #multitube-downloader .mt-job-head {
         display: flex;
         justify-content: space-between;
@@ -167,7 +181,7 @@
 <section id="multitube-downloader" class="container px-3">
     <header class="mt-intro">
         <h2 class="mb-2">Descarga múltiple de <span class="span_h2">YouTube</span></h2>
-        <p class="text-muted mb-0">Pegá uno o varios enlaces. Cada descarga tendrá su propio progreso y botón para guardar el archivo.</p>
+        <p class="text-muted mb-0">Pegá uno o varios enlaces, revisá su contenido y elegí qué elementos descargar.</p>
     </header>
 
     <div class="mt-panel">
@@ -200,10 +214,12 @@ https://youtu.be/..." required></textarea>
 
             <label class="mt-check" for="download-playlist">
                 <input id="download-playlist" type="checkbox" name="playlist">
-                Tratar los enlaces como listas de reproducción
+                Analizar también las listas de reproducción
             </label>
 
-            <button id="download-submit" class="mt-submit" type="submit">Iniciar descargas</button>
+            <button id="download-analyze" class="mt-submit" type="button">Analizar enlaces</button>
+            <div id="download-preview" class="mt-preview" aria-live="polite" hidden></div>
+            <button id="download-submit" class="mt-submit" type="submit" hidden disabled>Iniciar descargas</button>
             <p class="mt-note">Usá esta herramienta únicamente con contenido propio o para el que tengas autorización de descarga.</p>
         </form>
     </div>
@@ -228,6 +244,8 @@ https://youtu.be/..." required></textarea>
     var jobs = new Map();
     var cards = new Map();
     var polling = false;
+    var previews = [];
+    var analyzedSignature = '';
 
     var form = document.getElementById('download-form');
     var urlInput = document.getElementById('download-urls');
@@ -235,6 +253,8 @@ https://youtu.be/..." required></textarea>
     var qualityInput = document.getElementById('download-quality');
     var playlistInput = document.getElementById('download-playlist');
     var submitButton = document.getElementById('download-submit');
+    var analyzeButton = document.getElementById('download-analyze');
+    var previewRoot = document.getElementById('download-preview');
     var message = document.getElementById('download-message');
     var jobsRoot = document.getElementById('download-jobs');
     var emptyState = document.getElementById('download-empty');
@@ -294,6 +314,197 @@ https://youtu.be/..." required></textarea>
         if (className) element.className = className;
         if (text !== undefined) element.textContent = text;
         return element;
+    }
+
+    function readUrls() {
+        return urlInput.value.split(/\r?\n/).map(function (value) { return value.trim(); }).filter(Boolean);
+    }
+
+    function currentSignature(urls) {
+        return JSON.stringify({ urls: urls, playlists: playlistInput.checked });
+    }
+
+    function invalidatePreview() {
+        previews = [];
+        analyzedSignature = '';
+        previewRoot.replaceChildren();
+        previewRoot.hidden = true;
+        submitButton.hidden = true;
+        submitButton.disabled = true;
+    }
+
+    function updateSubmitState() {
+        submitButton.disabled = !previews.length || !previews.every(function (preview) {
+            return preview.info.type === 'playlist'
+                ? preview.selected.size > 0 && preview.selected.size <= preview.maxItems
+                : !preview.info.too_long;
+        });
+    }
+
+    function renderPreview() {
+        previewRoot.replaceChildren();
+        previews.forEach(function (preview, previewIndex) {
+            var info = preview.info;
+            var group = makeElement('section', 'mt-preview-group');
+            var heading = makeElement('div', 'mt-preview-heading');
+            heading.appendChild(makeElement('h4', 'mt-preview-title', info.title || 'Enlace ' + (previewIndex + 1)));
+            group.appendChild(heading);
+
+            var meta = [
+                info.type === 'playlist' ? (info.count || (info.entries || []).length) + ' elementos' : 'Video individual',
+                info.uploader,
+                info.duration_str
+            ].filter(Boolean).join(' · ');
+            if (meta) group.appendChild(makeElement('p', 'mt-preview-meta', meta));
+
+            if (info.type === 'playlist') {
+                var entries = Array.isArray(info.entries) ? info.entries : [];
+                var selectable = entries.filter(function (entry) {
+                    return !entry.too_long && Number.isInteger(Number(entry.index)) && Number(entry.index) > 0;
+                });
+                var selectionSummary = makeElement('p', 'mt-preview-meta');
+                var actions = makeElement('div', 'mt-preview-actions');
+                var selectButton = makeElement('button', 'mt-secondary', 'Seleccionar primeros ' + Math.min(preview.maxItems, selectable.length));
+                var clearButton = makeElement('button', 'mt-secondary', 'Limpiar selección');
+                var list = makeElement('div', 'mt-track-list');
+                var checkboxes = [];
+
+                selectButton.type = 'button';
+                selectButton.addEventListener('click', function () {
+                    preview.selected = new Set(selectable.slice(0, preview.maxItems).map(function (entry) {
+                        return Number(entry.index);
+                    }));
+                    syncSelection();
+                });
+                clearButton.type = 'button';
+                clearButton.addEventListener('click', function () {
+                    preview.selected.clear();
+                    syncSelection();
+                });
+
+                function syncSelection() {
+                    checkboxes.forEach(function (checkbox) {
+                        checkbox.input.checked = preview.selected.has(checkbox.index);
+                    });
+                    selectionSummary.textContent = preview.selected.size + ' de ' + entries.length + ' elementos seleccionados (máximo ' + preview.maxItems + ').';
+                    selectButton.disabled = preview.selected.size >= Math.min(preview.maxItems, selectable.length);
+                    clearButton.disabled = preview.selected.size === 0;
+                    updateSubmitState();
+                }
+
+                entries.forEach(function (entry) {
+                    var index = Number(entry.index);
+                    var disabled = Boolean(entry.too_long) || !Number.isInteger(index) || index < 1;
+                    var row = makeElement('label', 'mt-track');
+                    var checkbox = document.createElement('input');
+                    var text = makeElement('span', 'mt-track-text');
+                    checkbox.type = 'checkbox';
+                    checkbox.value = String(index);
+                    checkbox.checked = preview.selected.has(index);
+                    checkbox.disabled = disabled;
+                    checkbox.setAttribute('aria-label', entry.title || 'Elemento ' + index);
+                    text.appendChild(makeElement('span', 'mt-track-name', entry.title || 'Elemento ' + index));
+                    if (entry.duration_str) text.appendChild(makeElement('span', 'mt-track-duration', entry.duration_str));
+                    checkbox.addEventListener('change', function () {
+                        if (checkbox.checked && preview.selected.size >= preview.maxItems) {
+                            checkbox.checked = false;
+                            showMessage('El motor permite seleccionar hasta ' + preview.maxItems + ' elementos por lista.', true);
+                            return;
+                        }
+                        if (checkbox.checked) preview.selected.add(index);
+                        else preview.selected.delete(index);
+                        syncSelection();
+                    });
+                    row.appendChild(checkbox);
+                    row.appendChild(text);
+                    list.appendChild(row);
+                    checkboxes.push({ input: checkbox, index: index });
+                });
+
+                actions.appendChild(selectButton);
+                actions.appendChild(clearButton);
+                group.appendChild(selectionSummary);
+                group.appendChild(actions);
+                if (entries.length) group.appendChild(list);
+                else group.appendChild(makeElement('p', 'mt-preview-meta', 'El motor no devolvió elementos para esta lista.'));
+                syncSelection();
+            } else if (info.too_long) {
+                group.appendChild(makeElement('p', 'mt-preview-meta', 'Este video supera el límite de duración del servidor.'));
+            }
+            previewRoot.appendChild(group);
+        });
+        previewRoot.hidden = false;
+        submitButton.hidden = false;
+        updateSubmitState();
+    }
+
+    async function analyzeLinks() {
+        var urls = readUrls();
+        if (!urls.length) return showMessage('Pegá al menos un enlace.', true);
+        if (urls.length > 30) return showMessage('El máximo por tanda es de 30 enlaces.', true);
+        if (urls.some(function (url) { return !validYoutubeUrl(url); })) {
+            return showMessage('Hay enlaces inválidos. Se aceptan URLs HTTPS de youtube.com y youtu.be.', true);
+        }
+
+        var signature = currentSignature(urls);
+        var includePlaylists = playlistInput.checked;
+        var results = new Array(urls.length);
+        var errors = [];
+        var nextIndex = 0;
+        var completed = 0;
+
+        analyzeButton.disabled = true;
+        analyzeButton.textContent = 'Analizando…';
+        invalidatePreview();
+        showMessage('Analizando ' + urls.length + ' enlace(s)…', false);
+
+        async function worker() {
+            while (true) {
+                var index = nextIndex++;
+                if (index >= urls.length) return;
+                try {
+                    var response = await fetch(api + '/info', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                        body: JSON.stringify({ url: urls[index], no_playlist: !includePlaylists })
+                    });
+                    var data = await response.json().catch(function () { return {}; });
+                    if (!response.ok) throw new Error(data.error || 'No se pudo analizar el enlace (' + response.status + ').');
+                    if (!data || typeof data !== 'object' || !data.title) throw new Error('El motor devolvió metadatos incompletos.');
+
+                    var entries = Array.isArray(data.entries) ? data.entries : [];
+                    var maxItems = Number(data.max_items);
+                    if (!Number.isFinite(maxItems) || maxItems <= 0) maxItems = entries.length;
+                    var selected = new Set();
+                    if (data.type === 'playlist') {
+                        entries.filter(function (entry) {
+                            return !entry.too_long && Number.isInteger(Number(entry.index)) && Number(entry.index) > 0;
+                        }).slice(0, maxItems).forEach(function (entry) { selected.add(Number(entry.index)); });
+                    }
+                    results[index] = { url: urls[index], info: data, selected: selected, maxItems: maxItems };
+                } catch (error) {
+                    errors.push('Enlace ' + (index + 1) + ': ' + error.message);
+                }
+                completed += 1;
+                showMessage('Analizando ' + completed + ' de ' + urls.length + ' enlaces…', false);
+            }
+        }
+
+        try {
+            await Promise.all(Array.from({ length: Math.min(3, urls.length) }, worker));
+            if (errors.length) throw new Error(errors.join(' '));
+            if (signature !== currentSignature(readUrls())) throw new Error('Los enlaces cambiaron durante el análisis. Volvé a analizarlos.');
+            previews = results;
+            analyzedSignature = signature;
+            renderPreview();
+            showMessage('Análisis listo. Revisá la selección y comenzá la descarga.', false);
+        } catch (error) {
+            invalidatePreview();
+            showMessage(error.message, true);
+        } finally {
+            analyzeButton.disabled = false;
+            analyzeButton.textContent = 'Analizar enlaces';
+        }
     }
 
     function createCard(job) {
@@ -443,67 +654,65 @@ https://youtu.be/..." required></textarea>
         }
     }
 
+    analyzeButton.addEventListener('click', analyzeLinks);
+    urlInput.addEventListener('input', invalidatePreview);
+    playlistInput.addEventListener('change', invalidatePreview);
+
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
         showMessage('', false);
-
-        var urls = urlInput.value.split(/\r?\n/).map(function (value) {
-            return value.trim();
-        }).filter(Boolean);
-
-        if (!urls.length) {
-            showMessage('Pegá al menos un enlace.', true);
-            return;
-        }
-        if (urls.length > 30) {
-            showMessage('El máximo por tanda es de 30 enlaces.', true);
+        var urls = readUrls();
+        if (!previews.length || analyzedSignature !== currentSignature(urls)) {
+            showMessage('Analizá los enlaces antes de iniciar la descarga.', true);
             return;
         }
 
-        var invalid = urls.filter(function (url) {
-            return !validYoutubeUrl(url);
-        });
-        if (invalid.length) {
-            showMessage('Hay enlaces inválidos. Se aceptan URLs HTTPS de youtube.com y youtu.be.', true);
-            return;
-        }
-
+        var batch = previews.slice();
+        var created = 0;
         submitButton.disabled = true;
-        submitButton.textContent = 'Enviando…';
-
+        submitButton.textContent = 'Iniciando…';
+        analyzeButton.disabled = true;
         try {
-            for (var index = 0; index < urls.length; index += 1) {
+            for (var index = 0; index < batch.length; index += 1) {
+                var preview = batch[index];
+                var isPlaylist = playlistInput.checked && preview.info.type === 'playlist';
+                var items = isPlaylist ? Array.from(preview.selected).sort(function (a, b) { return a - b; }) : [];
+                if (isPlaylist && !items.length) throw new Error('Seleccioná al menos un elemento de la lista "' + preview.info.title + '".');
+
                 var response = await fetch(api + '/jobs', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Accept': 'application/json'
-                    },
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                     body: JSON.stringify({
-                        url: urls[index],
+                        url: preview.url,
                         format: formatInput.value,
                         quality: qualityInput.value,
-                        playlist: playlistInput.checked,
+                        playlist: isPlaylist,
+                        items: items,
+                        title: String(preview.info.title || '').slice(0, 300),
                         embed: true
                     })
                 });
-                var data = await response.json();
-                if (!response.ok) {
-                    throw new Error(data.error || 'El motor rechazó una de las descargas.');
-                }
+                var data = await response.json().catch(function () { return {}; });
+                if (!response.ok) throw new Error(data.error || 'El motor rechazó una de las descargas.');
                 updateCard(data);
+                created += 1;
             }
             urlInput.value = '';
-            showMessage(urls.length + (urls.length === 1
-                ? ' descarga añadida a la cola.'
-                : ' descargas añadidas a la cola.'), false);
-            await syncJobs();
+            invalidatePreview();
+            showMessage(created + (created === 1 ? ' descarga añadida a la cola.' : ' descargas añadidas a la cola.'), false);
         } catch (error) {
-            showMessage(error.message, true);
-            await syncJobs();
+            if (created) {
+                urlInput.value = '';
+                invalidatePreview();
+                showMessage(created + ' descarga(s) ya están en la cola. El siguiente enlace falló: ' + error.message, true);
+            } else {
+                showMessage(error.message, true);
+            }
         } finally {
-            submitButton.disabled = false;
             submitButton.textContent = 'Iniciar descargas';
+            analyzeButton.disabled = false;
+            if (previews.length) updateSubmitState();
+            await syncJobs();
         }
     });
 
