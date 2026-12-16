@@ -3,7 +3,7 @@
 # multitubemp3.free.nf es el dominio principal de la cuenta, así que vive en /htdocs de la raíz
 # (los dominios agregados van en /<dominio>/htdocs). Si algún día existe /multitubemp3.free.nf/, se usa esa.
 # Forma en el servidor: htdocs/{index.php, css, js, .htaccess, laravel/}.
-# Primera subida: mueve lo que hubiera en htdocs (WordPress de prueba) a respaldo-htdocs/ al lado de htdocs
+# Primera subida (sin la marca htdocs/.multitubemp3): mueve todo lo de htdocs a respaldo-htdocs-<fecha>/ al lado de htdocs
 # y crea laravel/.env con una APP_KEY nueva. Después nunca pisa el .env ni borra archivos.
 name: Deploy InfinityFree
 
@@ -94,17 +94,19 @@ jobs:
           LIST=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
           echo "$LIST"
 
-          if ! echo "$LIST" | grep -qx "${D}laravel/"; then
-            if [ -n "$LIST" ] && ! echo "$LIST" | grep -qE "^${D}(wp-config\.php|wp-login\.php|index2?\.html?|index\.php|\.htaccess|wp-admin/|wp-content/|wp-includes/)$"; then
-              echo "::error::htdocs tiene archivos que no son del WordPress de prueba; no toco nada: $(echo $LIST | tr '\n' ' ')"; exit 1
-            fi
+          # La marca .multitubemp3 se sube al final de una subida completa. Sin ella, todo lo que haya en htdocs
+          # (WordPress de prueba, restos de otro deploy o una subida cortada) se mueve a un respaldo con fecha.
+          if ! echo "$LIST" | grep -qx "${D}.multitubemp3"; then
             if [ -n "$LIST" ]; then
-              CMDS="mkdir -p $SITE/respaldo-htdocs;"
+              B="$SITE/respaldo-htdocs-$(date -u +%Y%m%d-%H%M%S)"
+              CMDS="mkdir -p $B;"
               while read -r p; do
-                [ -n "$p" ] && CMDS="$CMDS mv \"$p\" \"$SITE/respaldo-htdocs/$(basename "$p")\";"
+                [ -n "$p" ] && CMDS="$CMDS mv \"$p\" \"$B/$(basename "$p")\";"
               done <<< "$LIST"
-              ftp "$CMDS"
-              echo "WordPress movido a $SITE/respaldo-htdocs"
+              ftp "$CMDS" || { echo "::error::No pude mover lo que había en htdocs a $B"; exit 1; }
+              LEFT=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
+              [ -z "$LEFT" ] || { echo "::error::Quedaron archivos en htdocs: $(echo $LEFT | tr '\n' ' ')"; exit 1; }
+              echo "::notice::Movido a $B: $(echo $LIST | sed "s#$D##g" | tr '\n' ' ')"
             fi
           fi
 
@@ -118,4 +120,5 @@ jobs:
             ftp "put _env/.env -o ${D}laravel/.env"
             echo ".env creado"
           fi
+          date -u > _deploy_mark && ftp "put _deploy_mark -o ${D}.multitubemp3"
           ftp "cls -1 ${D}"
