@@ -1,0 +1,115 @@
+# Sube MultitubeMP3 a InfinityFree por FTPS en cada push a master.
+# Secretos (Settings > Secrets and variables > Actions): FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+# Forma en el servidor: /multitubemp3.free.nf/htdocs/{index.php, css, js, .htaccess, laravel/}.
+# Primera subida: mueve lo que hubiera en htdocs (WordPress de prueba) a /multitubemp3.free.nf/respaldo-htdocs/
+# y crea laravel/.env con una APP_KEY nueva. Después nunca pisa el .env ni borra archivos.
+name: Deploy InfinityFree
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-infinityfree
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, ctype, fileinfo, json, tokenizer, xml
+          coverage: none
+
+      - name: Dependencias de producción
+        run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress
+
+      - name: Armar carpeta con la forma de htdocs
+        run: |
+          set -e
+          S=_deploy
+          L=$S/laravel
+          mkdir -p $L
+          cp -r public/. $S/
+          rm -f $S/web.config
+          cp deploy/index.php $S/index.php
+          cp -r app bootstrap config database resources routes vendor artisan composer.json $L/
+          for d in app/public framework/cache/data framework/sessions framework/views logs; do mkdir -p $L/storage/$d && touch $L/storage/$d/.gitkeep; done
+          find $L/vendor -name .git -type d -prune -exec rm -rf {} +
+          cp deploy/laravel.htaccess $L/.htaccess
+          rm -f $L/bootstrap/cache/config.php $L/bootstrap/cache/routes-*.php
+          find $S -type f | wc -l
+
+      - name: Preparar .env de producción (solo se sube si falta)
+        run: |
+          set -e
+          mkdir -p _env
+          KEY="base64:$(openssl rand -base64 32)"
+          cat > _env/.env <<EOF
+          APP_NAME=Multitubemp3
+          APP_ENV=production
+          APP_KEY=$KEY
+          APP_DEBUG=false
+          APP_URL=https://multitubemp3.free.nf
+          YTDLUI_URL=http://ytdl-ui:5000
+          LOG_CHANNEL=single
+          LOG_LEVEL=error
+          BROADCAST_DRIVER=log
+          CACHE_DRIVER=file
+          FILESYSTEM_DRIVER=local
+          QUEUE_CONNECTION=sync
+          SESSION_DRIVER=file
+          SESSION_LIFETIME=120
+          EOF
+          sed -i 's/^ *//' _env/.env
+
+      - name: Subir por FTPS
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -e
+          sudo apt-get install -y -qq lftp >/dev/null
+          SITE=/multitubemp3.free.nf
+          D=$SITE/htdocs/
+          OPTS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 8; set net:reconnect-interval-base 5; set net:timeout 30; set ftp:passive-mode true; set xfer:use-temp-file true;"
+          ftp() { lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" -e "$OPTS $1; bye"; }
+
+          ftp "cls -1 /" | grep -qx "$SITE/" || { echo "No existe $SITE en la cuenta FTP"; ftp "cls -1 /"; exit 1; }
+          LIST=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
+          echo "$LIST"
+
+          if ! echo "$LIST" | grep -qx "${D}laravel/"; then
+            if [ -n "$LIST" ] && ! echo "$LIST" | grep -qE "^${D}(wp-config\.php|wp-login\.php|index2?\.html?|index\.php|\.htaccess|wp-admin/|wp-content/|wp-includes/)$"; then
+              echo "htdocs tiene archivos que no son del WordPress de prueba; no toco nada"; exit 1
+            fi
+            if [ -n "$LIST" ]; then
+              CMDS="mkdir -p $SITE/respaldo-htdocs;"
+              while read -r p; do
+                [ -n "$p" ] && CMDS="$CMDS mv \"$p\" \"$SITE/respaldo-htdocs/$(basename "$p")\";"
+              done <<< "$LIST"
+              ftp "$CMDS"
+              echo "WordPress movido a $SITE/respaldo-htdocs"
+            fi
+          fi
+
+          for i in 1 2 3 4 5; do
+            ftp "mirror -R --no-perms --ignore-time --parallel=3 --verbose=1 ./_deploy/ $D" && break
+            echo "Reintento $i"; sleep 15
+            [ $i = 5 ] && exit 1
+          done
+
+          if ! ftp "cls -1a ${D}laravel/" | grep -qx "${D}laravel/.env"; then
+            ftp "put _env/.env -o ${D}laravel/.env"
+            echo ".env creado"
+          fi
+          ftp "cls -1 ${D}"
