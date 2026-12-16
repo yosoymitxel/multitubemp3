@@ -1,7 +1,9 @@
 # Sube MultitubeMP3 a InfinityFree por FTPS en cada push a master.
 # Secretos (Settings > Secrets and variables > Actions): FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
-# Forma en el servidor: /multitubemp3.free.nf/htdocs/{index.php, css, js, .htaccess, laravel/}.
-# Primera subida: mueve lo que hubiera en htdocs (WordPress de prueba) a /multitubemp3.free.nf/respaldo-htdocs/
+# multitubemp3.free.nf es el dominio principal de la cuenta, así que vive en /htdocs de la raíz
+# (los dominios agregados van en /<dominio>/htdocs). Si algún día existe /multitubemp3.free.nf/, se usa esa.
+# Forma en el servidor: htdocs/{index.php, css, js, .htaccess, laravel/}.
+# Primera subida: mueve lo que hubiera en htdocs (WordPress de prueba) a respaldo-htdocs/ al lado de htdocs
 # y crea laravel/.env con una APP_KEY nueva. Después nunca pisa el .env ni borra archivos.
 name: Deploy InfinityFree
 
@@ -80,12 +82,15 @@ jobs:
           set -e
           sudo apt-get install -y -qq lftp >/dev/null
           SITE=/multitubemp3.free.nf
-          D=$SITE/htdocs/
           OPTS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 8; set net:reconnect-interval-base 5; set net:timeout 30; set ftp:passive-mode true; set xfer:use-temp-file true;"
           ftp() { lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" -e "$OPTS $1; bye"; }
 
           ROOT=$(ftp "cls -1 /") || { echo "::error::No pude entrar por FTP (revisá FTP_SERVER, FTP_USERNAME y FTP_PASSWORD)"; exit 1; }
-          echo "$ROOT" | grep -qx "$SITE/" || { echo "::error::No existe $SITE. Carpetas en la raíz: $(echo $ROOT | tr '\n' ' ')"; exit 1; }
+          if echo "$ROOT" | grep -qx "$SITE/"; then :
+          elif echo "$ROOT" | grep -qx "/htdocs/"; then SITE=""
+          else echo "::error::No encuentro htdocs. Carpetas en la raíz: $(echo $ROOT | tr '\n' ' ')"; exit 1; fi
+          D=$SITE/htdocs/
+          echo "Destino: $D"
           LIST=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
           echo "$LIST"
 
