@@ -84,13 +84,14 @@ jobs:
           OPTS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 8; set net:reconnect-interval-base 5; set net:timeout 30; set ftp:passive-mode true; set xfer:use-temp-file true;"
           ftp() { lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" -e "$OPTS $1; bye"; }
 
-          ftp "cls -1 /" | grep -qx "$SITE/" || { echo "No existe $SITE en la cuenta FTP"; ftp "cls -1 /"; exit 1; }
+          ROOT=$(ftp "cls -1 /") || { echo "::error::No pude entrar por FTP (revisá FTP_SERVER, FTP_USERNAME y FTP_PASSWORD)"; exit 1; }
+          echo "$ROOT" | grep -qx "$SITE/" || { echo "::error::No existe $SITE. Carpetas en la raíz: $(echo $ROOT | tr '\n' ' ')"; exit 1; }
           LIST=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
           echo "$LIST"
 
           if ! echo "$LIST" | grep -qx "${D}laravel/"; then
             if [ -n "$LIST" ] && ! echo "$LIST" | grep -qE "^${D}(wp-config\.php|wp-login\.php|index2?\.html?|index\.php|\.htaccess|wp-admin/|wp-content/|wp-includes/)$"; then
-              echo "htdocs tiene archivos que no son del WordPress de prueba; no toco nada"; exit 1
+              echo "::error::htdocs tiene archivos que no son del WordPress de prueba; no toco nada: $(echo $LIST | tr '\n' ' ')"; exit 1
             fi
             if [ -n "$LIST" ]; then
               CMDS="mkdir -p $SITE/respaldo-htdocs;"
@@ -105,7 +106,7 @@ jobs:
           for i in 1 2 3 4 5; do
             ftp "mirror -R --no-perms --ignore-time --parallel=3 --verbose=1 ./_deploy/ $D" && break
             echo "Reintento $i"; sleep 15
-            [ $i = 5 ] && exit 1
+            [ $i = 5 ] && { echo "::error::La subida falló 5 veces"; exit 1; }
           done
 
           if ! ftp "cls -1a ${D}laravel/" | grep -qx "${D}laravel/.env"; then
