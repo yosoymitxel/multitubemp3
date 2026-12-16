@@ -3,8 +3,8 @@
 # multitubemp3.free.nf es el dominio principal de la cuenta, así que vive en /htdocs de la raíz
 # (los dominios agregados van en /<dominio>/htdocs). Si algún día existe /multitubemp3.free.nf/, se usa esa.
 # Forma en el servidor: htdocs/{index.php, css, js, .htaccess, laravel/}.
-# Primera subida (sin la marca htdocs/.multitubemp3): mueve todo lo de htdocs a respaldo-htdocs-<fecha>/ al lado de htdocs
-# y crea laravel/.env con una APP_KEY nueva. Después nunca pisa el .env ni borra archivos.
+# Lo que no es de multitubemp3 se mueve a respaldo-htdocs-<fecha>/. La primera vez (sin la marca htdocs/.multitubemp3)
+# sube un zip y un instalador que se abre en el navegador; después solo sube lo que cambió.
 name: Deploy InfinityFree
 
 on:
@@ -46,6 +46,7 @@ jobs:
           cp -r app bootstrap config database resources routes vendor artisan composer.json $L/
           for d in app/public framework/cache/data framework/sessions framework/views logs; do mkdir -p $L/storage/$d && touch $L/storage/$d/.gitkeep; done
           find $L/vendor -name .git -type d -prune -exec rm -rf {} +
+          bash deploy/prune-vendor.sh $L/vendor
           cp deploy/laravel.htaccess $L/.htaccess
           rm -f $L/bootstrap/cache/config.php $L/bootstrap/cache/routes-*.php
           find $S -type f | wc -l
@@ -94,20 +95,39 @@ jobs:
           LIST=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
           echo "$LIST"
 
-          # La marca .multitubemp3 se sube al final de una subida completa. Sin ella, todo lo que haya en htdocs
-          # (WordPress de prueba, restos de otro deploy o una subida cortada) se mueve a un respaldo con fecha.
+          # Lo que no es de multitubemp3 (WordPress de prueba, restos de otro deploy) va a un respaldo con fecha.
+          # t.php se deja: es la herramienta de diagnóstico que sube Mitxel a mano.
+          OURS=$(ls -A _deploy)
+          MOVE=""
+          while read -r p; do
+            [ -z "$p" ] && continue
+            n=$(basename "$p")
+            [ "$n" = t.php ] || [ "$n" = .multitubemp3 ] || echo "$OURS" | grep -Fqx "$n" || MOVE="$MOVE$p"$'\n'
+          done <<< "$LIST"
+          if [ -n "$MOVE" ]; then
+            B="$SITE/respaldo-htdocs-$(date -u +%Y%m%d-%H%M%S)"
+            CMDS="mkdir -p $B;"
+            while read -r p; do
+              [ -n "$p" ] && CMDS="$CMDS mv \"$p\" \"$B/$(basename "$p")\";"
+            done <<< "$MOVE"
+            ftp "$CMDS" || { echo "::error::No pude mover a $B lo que no es de multitubemp3"; exit 1; }
+            echo "::notice::Movido a $B: $(echo $MOVE | sed "s#$D##g" | tr '\n' ' ')"
+          fi
+
+          # Primera subida (sin la marca .multitubemp3): un zip y un instalador de una sola vez, en vez de miles de archivos.
+          # InfinityFree pide JavaScript para abrir páginas, así que el instalador se abre a mano en el navegador.
           if ! echo "$LIST" | grep -qx "${D}.multitubemp3"; then
-            if [ -n "$LIST" ]; then
-              B="$SITE/respaldo-htdocs-$(date -u +%Y%m%d-%H%M%S)"
-              CMDS="mkdir -p $B;"
-              while read -r p; do
-                [ -n "$p" ] && CMDS="$CMDS mv \"$p\" \"$B/$(basename "$p")\";"
-              done <<< "$LIST"
-              ftp "$CMDS" || { echo "::error::No pude mover lo que había en htdocs a $B"; exit 1; }
-              LEFT=$(ftp "cls -1a $D" | grep -vE '/\.\.?/?$' || true)
-              [ -z "$LEFT" ] || { echo "::error::Quedaron archivos en htdocs: $(echo $LEFT | tr '\n' ' ')"; exit 1; }
-              echo "::notice::Movido a $B: $(echo $LIST | sed "s#$D##g" | tr '\n' ' ')"
-            fi
+            mkdir -p _deploy/laravel && cp _env/.env _deploy/laravel/.env
+            TOK=$(openssl rand -hex 12)
+            (cd _deploy && zip -qr9 "../multitubemp3-$TOK.zip" .)
+            sed "s/__ZIP__/multitubemp3-$TOK.zip/" deploy/instalar.php > "_instalar-$TOK.php"
+            for i in 1 2 3 4 5; do
+              ftp "put multitubemp3-$TOK.zip -o ${D}multitubemp3-$TOK.zip; put _instalar-$TOK.php -o ${D}_instalar-$TOK.php" && break
+              echo "Reintento $i"; sleep 15
+              [ $i = 5 ] && { echo "::error::La subida del zip falló 5 veces"; exit 1; }
+            done
+            echo "::notice::Falta instalar: abrí https://multitubemp3.free.nf/_instalar-$TOK.php"
+            exit 0
           fi
 
           for i in 1 2 3 4 5; do
@@ -120,5 +140,4 @@ jobs:
             ftp "put _env/.env -o ${D}laravel/.env"
             echo ".env creado"
           fi
-          date -u > _deploy_mark && ftp "put _deploy_mark -o ${D}.multitubemp3"
           ftp "cls -1 ${D}"
