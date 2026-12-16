@@ -172,12 +172,12 @@ function sc_dom_crear_elemento_personalizado($etiqueta,$contenido,$arrayTipoAtri
 }
 
 function sc_dom_crear_elemento_input($type='text',$value='',$id='',$name='',$class='',$style=''){
-    $name = (isset($name{1}))?$name:$id;
+    $name = (isset($name[1]))?$name:$id;
     sc_dom_crear_elemento_sin_cerrar('input',false,$value,$id,$class,$style,$name,$type);
 }
 
 function sc_dom_etiqueta_inicio($etiqueta='',$id='',$class='',$style='',$name=''){
-    if(isset($etiqueta{1})){
+    if(isset($etiqueta[1])){
         $atributos = array('id'=>$id,'class'=>$class,'style'=>$style,'name'=>$name);
         $elemento  = "<$etiqueta ";
       
@@ -698,7 +698,7 @@ function sc_str_quitar_espacios_y_lower($texto,$depurar=false){
 }
 
 function sc_str_resaltar_texto($t,$busqueda,$class=null){
-    return (isset($t{1}) && isset($busqueda{1}))?str_replace($busqueda,"<b class='$class'>$busqueda</b>",$t):false;
+    return (isset($t[1]) && isset($busqueda[1]))?str_replace($busqueda,"<b class='$class'>$busqueda</b>",$t):false;
 }
 
 function sc_str_generar_enlaces_html_de_string($texto,$depurar=false){
@@ -803,7 +803,7 @@ function sc_str_quitar_espacios_blancos($t,$depurar=false){
 }
 
 function sc_str_sin_caracteres_especiales($texto,$quitarTodos=true){
-    if(isset($texto{1})){
+    if(isset($texto[1])){
         //Aquí añades las letras que no quieres que se usen
         $vocalesNoPermitidas    = array('á','é','í','ó','ú','ñ');
         $vocalesNoPermitidasMay = array('Á','É','Í','Ó','Ú','Ñ');
@@ -855,7 +855,7 @@ function sc_fec_formatear($fecha,$formato='Y-m-d H:i:s',$depurar=false){
 function sc_arr_incluye_expresion_regular($array,$expresion,$depurar=false){
     sc_dev_depurar($depurar,array($array,$expresion),'sc_arr_incluye_expresion_regular');
 
-    if (is_array($array) && isset($expresion{1})){
+    if (is_array($array) && isset($expresion[1])){
         $expresion = sc_str_corregir_expresion_regular($expresion);
        
         foreach ($array as $valor){
@@ -930,13 +930,13 @@ function sc_is_string($t,$longitud=0,$depurar=false){
         array(
             $t,
             $longitud,
-            ( is_string($t) && isset($t{$longitud}) )
+            ( is_string($t) && isset($t[$longitud]) )
         ),
         'sc_is_string'
     );
     $longitud = ($longitud!=0) ? $longitud-1 : $longitud;
     
-    return is_string($t) && isset($t{$longitud});
+    return is_string($t) && isset($t[$longitud]);
 }
 
 function sc_is_url($url,$depurar=false){
