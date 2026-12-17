@@ -27,7 +27,7 @@ $n = $z->numFiles;
 $z->close();
 if ($env !== null) file_put_contents("$dir/laravel/.env", $env);
 
-file_put_contents("$dir/.multitubemp3", gmdate('c') . "\n");
+file_put_contents("$dir/.multitubemp3", "__SHA__\n");
 @unlink($zip);
 @unlink(__FILE__);
 echo "ok $n archivos\n";
