@@ -475,6 +475,11 @@ https://youtu.be/..." required></textarea>
     }
 
     // Respaldo: botón de loader.to por ID del video, para cuando el motor propio no responde.
+    // El iframe va a p.savenow.to (host oficial del embed); loader.to/api/button ya no se deja incrustar.
+    function loaderButtonUrl(id) {
+        return 'https://p.savenow.to/api/button/?url=https://www.youtube.com/watch?v=' + id + '&f=mp3&color=3B82F6';
+    }
+
     function loaderUrl(id) {
         return 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6#';
     }
@@ -522,7 +527,7 @@ https://youtu.be/..." required></textarea>
 
             var button = document.createElement('iframe');
             button.className = 'mt-fallback-button';
-            button.src = loaderUrl(id);
+            button.src = loaderButtonUrl(id);
             button.title = 'Descargar MP3 ' + (index + 1);
             button.setAttribute('scrolling', 'no');
             body.appendChild(button);
