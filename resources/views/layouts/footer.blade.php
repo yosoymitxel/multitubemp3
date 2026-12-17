@@ -4,10 +4,10 @@
             <div class="col-lg-6 col-12">
                 <h3 class="font-weight-bold">ADVERTENCIA:</h3>
                 <ul class="text-left text-sm-justify">
-                    <li>Ninguno de los archivos que se muestran aquí está alojado o se transmite por este servidor.</li>
-                    <li>No uses este sitio para distribuir o descargar material cuando no tengas los derechos legales para hacerlo.</li>
-                    <li>Es tu responsabilidad cumplir estas condiciones.</li>
-                    <li>Usá el contenido descargado solo cuando tengas autorización para hacerlo.</li>
+                    <li>Ninguno de los archivos que se muestran aquí están alojados o transmitidos por este servidor.</li>
+                    <li>No puede usar este sitio para distribuir o descargar ningún material cuando no tenga los derechos legales para hacerlo.</li>
+                    <li>Es su responsabilidad adherirse a estos términos.</li>
+                    <li>Usted también acepta que el contenido que descargue aquí es solo para fines de prueba y no debe utilizarse para uso comercial o como producto final en un sitio en producción.</li>
                 </ul>
             </div>
             <div class="col-lg-3 col-12">

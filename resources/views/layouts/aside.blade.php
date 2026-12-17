@@ -18,3 +18,9 @@
         <p class="mt-3">Usá esta herramienta solo con contenido propio o para el que tengas autorización de descarga.</p>
     </div>
 </section>
+
+<script id="get-games">
+  window.onload = (event) => {
+      getGames()
+  };
+</script>
