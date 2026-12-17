@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Descargar MP3 de YouTube')
-@section('descripcion', 'Armá una lista de videos de YouTube y descargá cada canción en MP3 con un clic.')
+@section('title', 'Descargar audio de YouTube y playlists')
+@section('descripcion', 'Descargá audio de videos y playlists de YouTube. Pegá varios enlaces, revisá su contenido, elegí formato y calidad, y seguí el progreso de cada tarea en una cola.')
 
 @section('content')
 <style>
@@ -214,7 +214,7 @@
 
 <section id="multitube-downloader" class="container px-3">
     <header class="mt-intro">
-        <h2 class="mb-2">Descarga múltiple de <span class="span_h2">YouTube</span></h2>
+        <h1 class="mb-2">Descargar audio de YouTube y playlists</h1>
         <p class="text-muted mb-0">Armá tu lista y bajá cada canción con un clic.</p>
     </header>
 

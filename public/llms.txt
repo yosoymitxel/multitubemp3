@@ -1,0 +1,23 @@
+# MultiTubeMP3
+
+> Aplicación web en español para preparar descargas de audio desde enlaces de videos y listas de reproducción de YouTube.
+
+## Sitio
+
+- https://multitubemp3.free.nf/
+
+## Funciones
+
+- Pegar varios enlaces de videos o playlists.
+- Revisar una vista previa del contenido antes de descargar.
+- Elegir formato y calidad entre las opciones disponibles.
+- Seleccionar elementos de una lista de reproducción.
+- Consultar el estado y progreso de las tareas en una cola.
+
+## Uso responsable
+
+Usá MultiTubeMP3 solo con contenido propio o para el que tengas autorización de descarga.
+
+## Código fuente
+
+- https://github.com/yosoymitxel/multitubemp3
