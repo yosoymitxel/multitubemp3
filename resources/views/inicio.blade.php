@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Descargar MP3 de YouTube')
-@section('descripcion', 'Descarga audio de videos y listas de YouTube con una cola de trabajos y progreso real.')
+@section('descripcion', 'Armá una lista de videos de YouTube y descargá cada canción en MP3 con un clic.')
 
 @section('content')
 <style>
@@ -193,669 +193,235 @@
         #multitube-downloader .mt-options { grid-template-columns: 1fr; }
         #multitube-downloader .mt-job-head { display: block; }
     }
+    #multitube-downloader .mt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    #multitube-downloader .mt-add { display: flex; gap: .5rem; }
+    #multitube-downloader .mt-add input { flex: 1; min-width: 0; min-height: 48px; padding: .6rem .85rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 1rem; }
+    #multitube-downloader .mt-add .mt-submit { width: auto; margin: 0; padding: 0 1.25rem; }
+    #multitube-downloader .mt-message:empty { display: none; }
+    #multitube-downloader .mt-bar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-top: 1.25rem; color: #475569; font-size: .9rem; font-variant-numeric: tabular-nums; }
+    #multitube-downloader .mt-list { list-style: none; margin: 0; padding: 0; }
+    #multitube-downloader .mt-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+    #multitube-downloader .mt-remove { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #94a3b8; font-size: 1.25rem; line-height: 1; }
+    #multitube-downloader .mt-remove:hover { background: #f1f5f9; color: #334155; }
+    #multitube-downloader .mt-done { display: inline-flex; align-items: center; gap: .45rem; margin: 0; font-weight: 500; color: #334155; font-size: .9rem; }
+    #multitube-downloader .mt-done input { width: 1.1rem; height: 1.1rem; accent-color: #16a34a; }
+    #multitube-downloader .mt-fallback-item.is-done { background: #f6fef9; border-color: #bbf7d0; }
+    #multitube-downloader .mt-fallback-item.is-done .mt-fallback-title { color: #15803d; }
+    @media (max-width: 480px) { #multitube-downloader .mt-add { flex-direction: column; } #multitube-downloader .mt-add .mt-submit { width: 100%; min-height: 48px; } }
 </style>
 
 <section id="multitube-downloader" class="container px-3">
     <header class="mt-intro">
         <h2 class="mb-2">Descarga múltiple de <span class="span_h2">YouTube</span></h2>
-        <p class="text-muted mb-0">Pegá uno o varios enlaces, revisá su contenido y elegí qué elementos descargar.</p>
+        <p class="text-muted mb-0">Armá tu lista y bajá cada canción con un clic.</p>
     </header>
 
     <div class="mt-panel">
-        <form id="download-form">
-            <label for="download-urls">Enlaces de YouTube</label>
-            <textarea id="download-urls" name="urls" maxlength="20000" placeholder="https://www.youtube.com/watch?v=...
-https://youtu.be/..." required></textarea>
-
-            <div class="mt-options">
-                <div>
-                    <label for="download-format">Formato de audio</label>
-                    <select id="download-format" name="format">
-                        <option value="mp3" selected>MP3</option>
-                        <option value="m4a">M4A</option>
-                        <option value="opus">Opus</option>
-                        <option value="flac">FLAC</option>
-                        <option value="wav">WAV</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="download-quality">Calidad</label>
-                    <select id="download-quality" name="quality">
-                        <option value="128k">128 kbps</option>
-                        <option value="192k" selected>192 kbps</option>
-                        <option value="256k">256 kbps</option>
-                        <option value="320k">320 kbps</option>
-                    </select>
-                </div>
-            </div>
-
-            <label class="mt-check" for="download-playlist">
-                <input id="download-playlist" type="checkbox" name="playlist">
-                Analizar también las listas de reproducción
-            </label>
-
-            <button id="download-analyze" class="mt-submit" type="button">Analizar enlaces</button>
-            <div id="download-preview" class="mt-preview" aria-live="polite" hidden></div>
-            <button id="download-submit" class="mt-submit" type="submit" hidden disabled>Iniciar descargas</button>
-            <p class="mt-note">Usá esta herramienta únicamente con contenido propio o para el que tengas autorización de descarga.</p>
+        <form id="mt-add" class="mt-add" novalidate>
+            <label for="mt-url" class="mt-sr">Enlace de YouTube</label>
+            <input id="mt-url" type="text" inputmode="url" autocomplete="off" placeholder="Pegá uno o varios enlaces de YouTube">
+            <button class="mt-submit" type="submit">Agregar</button>
         </form>
+        <p id="mt-msg" class="mt-message" role="status" aria-live="polite"></p>
     </div>
 
-    <div id="download-message" class="mt-message" role="status" aria-live="polite"></div>
-    <div id="download-fallback" class="mt-fallback" hidden></div>
-
-    <div class="mt-section-title">
-        <h3 class="h5 mb-0">Cola de descargas</h3>
-        <span id="download-count" class="mt-job-meta">0 trabajos</span>
+    <div id="mt-bar" class="mt-bar" hidden>
+        <span id="mt-count"></span>
+        <button id="mt-clear" type="button" class="mt-secondary">Vaciar lista</button>
     </div>
-    <div id="download-jobs" aria-live="polite">
-        <p id="download-empty" class="text-muted text-center py-4">Todavía no hay descargas.</p>
-    </div>
+    <ol id="mt-list" class="mt-list" aria-live="polite"></ol>
 </section>
 
 <script>
 (function () {
     'use strict';
 
-    var api = '/api/download-engine';
-    var storageKey = 'multitubemp3.download-jobs.v1';
-    var jobs = new Map();
-    var cards = new Map();
-    var polling = false;
-    var previews = [];
-    var analyzedSignature = '';
+    var KEY = 'multitubemp3.lista.v1';
+    var MAX = 50;
+    var form = document.getElementById('mt-add');
+    var input = document.getElementById('mt-url');
+    var msg = document.getElementById('mt-msg');
+    var list = document.getElementById('mt-list');
+    var bar = document.getElementById('mt-bar');
+    var count = document.getElementById('mt-count');
+    var items = load();
 
-    var form = document.getElementById('download-form');
-    var urlInput = document.getElementById('download-urls');
-    var formatInput = document.getElementById('download-format');
-    var qualityInput = document.getElementById('download-quality');
-    var playlistInput = document.getElementById('download-playlist');
-    var submitButton = document.getElementById('download-submit');
-    var analyzeButton = document.getElementById('download-analyze');
-    var previewRoot = document.getElementById('download-preview');
-    var message = document.getElementById('download-message');
-    var fallbackRoot = document.getElementById('download-fallback');
-    var jobsRoot = document.getElementById('download-jobs');
-    var emptyState = document.getElementById('download-empty');
-    var countLabel = document.getElementById('download-count');
-
-    function showMessage(text, isError) {
-        message.textContent = text;
-        message.classList.toggle('is-error', Boolean(isError));
+    function load() {
+        try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
     }
 
-    function saveIds() {
+    function save() {
+        try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {}
+    }
+
+    function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function videoId(value) {
         try {
-            localStorage.setItem(storageKey, JSON.stringify(Array.from(jobs.entries()).filter(function (entry) { return entry[1].status !== 'cancelled'; }).map(function (entry) { return entry[0]; }).slice(-50)));
-        } catch (error) {
-            // The current page queue remains usable when storage is disabled.
-        }
-    }
-
-    function validYoutubeUrl(value) {
-        try {
-            var url = new URL(value);
-            var host = url.hostname.toLowerCase();
-            return url.protocol === 'https:' &&
-                (host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com'));
-        } catch (error) {
-            return false;
-        }
-    }
-
-    function formatBytes(bytes) {
-        var value = Number(bytes || 0);
-        if (!value) return '';
-        var units = ['B', 'KB', 'MB', 'GB'];
-        var index = 0;
-        while (value >= 1024 && index < units.length - 1) {
-            value = value / 1024;
-            index += 1;
-        }
-        return value.toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
-    }
-
-    function formatSpeed(bytesPerSecond) {
-        var value = Number(bytesPerSecond || 0);
-        return value > 0 ? formatBytes(value) + '/s' : '';
-    }
-
-    function formatEta(seconds) {
-        var value = Math.max(0, Math.floor(Number(seconds || 0)));
-        if (!value) return '';
-        var minutes = Math.floor(value / 60);
-        var remaining = value % 60;
-        return minutes ? minutes + ' min ' + remaining + ' s restantes' : remaining + ' s restantes';
-    }
-
-    function makeElement(tag, className, text) {
-        var element = document.createElement(tag);
-        if (className) element.className = className;
-        if (text !== undefined) element.textContent = text;
-        return element;
-    }
-
-    function readUrls() {
-        return urlInput.value.split(/\r?\n/).map(function (value) { return value.trim(); }).filter(Boolean);
-    }
-
-    function currentSignature(urls) {
-        return JSON.stringify({ urls: urls, playlists: playlistInput.checked });
-    }
-
-    function invalidatePreview() {
-        previews = [];
-        analyzedSignature = '';
-        previewRoot.replaceChildren();
-        previewRoot.hidden = true;
-        submitButton.hidden = true;
-        submitButton.disabled = true;
-    }
-
-    function updateSubmitState() {
-        submitButton.disabled = !previews.length || !previews.every(function (preview) {
-            return preview.info.type === 'playlist'
-                ? preview.selected.size > 0 && preview.selected.size <= preview.maxItems
-                : !preview.info.too_long;
-        });
-    }
-
-    function renderPreview() {
-        previewRoot.replaceChildren();
-        previews.forEach(function (preview, previewIndex) {
-            var info = preview.info;
-            var group = makeElement('section', 'mt-preview-group');
-            var heading = makeElement('div', 'mt-preview-heading');
-            heading.appendChild(makeElement('h4', 'mt-preview-title', info.title || 'Enlace ' + (previewIndex + 1)));
-            group.appendChild(heading);
-
-            var meta = [
-                info.type === 'playlist' ? (info.count || (info.entries || []).length) + ' elementos' : 'Video individual',
-                info.uploader,
-                info.duration_str
-            ].filter(Boolean).join(' · ');
-            if (meta) group.appendChild(makeElement('p', 'mt-preview-meta', meta));
-
-            if (info.type === 'playlist') {
-                var entries = Array.isArray(info.entries) ? info.entries : [];
-                var selectable = entries.filter(function (entry) {
-                    return !entry.too_long && Number.isInteger(Number(entry.index)) && Number(entry.index) > 0;
-                });
-                var selectionSummary = makeElement('p', 'mt-preview-meta');
-                var actions = makeElement('div', 'mt-preview-actions');
-                var selectButton = makeElement('button', 'mt-secondary', 'Seleccionar primeros ' + Math.min(preview.maxItems, selectable.length));
-                var clearButton = makeElement('button', 'mt-secondary', 'Limpiar selección');
-                var list = makeElement('div', 'mt-track-list');
-                var checkboxes = [];
-
-                selectButton.type = 'button';
-                selectButton.addEventListener('click', function () {
-                    preview.selected = new Set(selectable.slice(0, preview.maxItems).map(function (entry) {
-                        return Number(entry.index);
-                    }));
-                    syncSelection();
-                });
-                clearButton.type = 'button';
-                clearButton.addEventListener('click', function () {
-                    preview.selected.clear();
-                    syncSelection();
-                });
-
-                function syncSelection() {
-                    checkboxes.forEach(function (checkbox) {
-                        checkbox.input.checked = preview.selected.has(checkbox.index);
-                    });
-                    selectionSummary.textContent = preview.selected.size + ' de ' + entries.length + ' elementos seleccionados (máximo ' + preview.maxItems + ').';
-                    selectButton.disabled = preview.selected.size >= Math.min(preview.maxItems, selectable.length);
-                    clearButton.disabled = preview.selected.size === 0;
-                    updateSubmitState();
-                }
-
-                entries.forEach(function (entry) {
-                    var index = Number(entry.index);
-                    var disabled = Boolean(entry.too_long) || !Number.isInteger(index) || index < 1;
-                    var row = makeElement('label', 'mt-track');
-                    var checkbox = document.createElement('input');
-                    var text = makeElement('span', 'mt-track-text');
-                    checkbox.type = 'checkbox';
-                    checkbox.value = String(index);
-                    checkbox.checked = preview.selected.has(index);
-                    checkbox.disabled = disabled;
-                    checkbox.setAttribute('aria-label', entry.title || 'Elemento ' + index);
-                    text.appendChild(makeElement('span', 'mt-track-name', entry.title || 'Elemento ' + index));
-                    if (entry.duration_str) text.appendChild(makeElement('span', 'mt-track-duration', entry.duration_str));
-                    checkbox.addEventListener('change', function () {
-                        if (checkbox.checked && preview.selected.size >= preview.maxItems) {
-                            checkbox.checked = false;
-                            showMessage('El motor permite seleccionar hasta ' + preview.maxItems + ' elementos por lista.', true);
-                            return;
-                        }
-                        if (checkbox.checked) preview.selected.add(index);
-                        else preview.selected.delete(index);
-                        syncSelection();
-                    });
-                    row.appendChild(checkbox);
-                    row.appendChild(text);
-                    list.appendChild(row);
-                    checkboxes.push({ input: checkbox, index: index });
-                });
-
-                actions.appendChild(selectButton);
-                actions.appendChild(clearButton);
-                group.appendChild(selectionSummary);
-                group.appendChild(actions);
-                if (entries.length) group.appendChild(list);
-                else group.appendChild(makeElement('p', 'mt-preview-meta', 'El motor no devolvió elementos para esta lista.'));
-                syncSelection();
-            } else if (info.too_long) {
-                group.appendChild(makeElement('p', 'mt-preview-meta', 'Este video supera el límite de duración del servidor.'));
-            }
-            previewRoot.appendChild(group);
-        });
-        previewRoot.hidden = false;
-        submitButton.hidden = false;
-        updateSubmitState();
-    }
-
-    function youtubeVideoId(value) {
-        try {
-            var url = new URL(value);
-            var host = url.hostname.toLowerCase();
+            var url = new URL(value.indexOf('://') === -1 ? 'https://' + value : value);
+            var host = url.hostname.replace(/^(www|m|music)\./, '');
             var id = '';
             if (host === 'youtu.be') id = url.pathname.split('/')[1] || '';
-            else if (url.searchParams.get('v')) id = url.searchParams.get('v');
-            else {
+            else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+                id = url.searchParams.get('v') || '';
                 var parts = url.pathname.split('/');
-                if (['shorts', 'embed', 'live', 'v'].indexOf(parts[1]) !== -1) id = parts[2] || '';
+                if (!id && ['shorts', 'embed', 'live', 'v'].indexOf(parts[1]) !== -1) id = parts[2] || '';
             }
             return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
-        } catch (error) {
+        } catch (e) {
             return '';
         }
     }
 
-    // Respaldo: botón de loader.to por ID del video, para cuando el motor propio no responde.
-    // El iframe va a p.savenow.to (host oficial del embed); loader.to/api/button ya no se deja incrustar.
-    function loaderButtonUrl(id) {
-        return 'https://p.savenow.to/api/button/?url=https://www.youtube.com/watch?v=' + id + '&f=mp3&color=3B82F6';
+    function watchUrl(id) { return 'https://www.youtube.com/watch?v=' + id; }
+
+    function addLinks(text) {
+        var added = 0, bad = 0, repeated = 0;
+        text.split(/[\s,]+/).filter(Boolean).forEach(function (piece) {
+            var id = videoId(piece);
+            if (!id) { bad++; return; }
+            if (items.some(function (item) { return item.id === id; })) { repeated++; return; }
+            if (items.length >= MAX) { bad++; return; }
+            items.push({ id: id, title: '', done: false });
+            added++;
+        });
+        save();
+        render();
+        var notes = [];
+        if (bad) notes.push(bad === 1 ? 'Un enlace no es de un video de YouTube.' : bad + ' enlaces no son de videos de YouTube.');
+        if (repeated) notes.push(repeated === 1 ? 'Uno ya estaba en la lista.' : repeated + ' ya estaban en la lista.');
+        if (items.length >= MAX) notes.push('La lista llega hasta ' + MAX + ' canciones.');
+        msg.textContent = notes.join(' ');
+        msg.classList.toggle('is-error', bad > 0);
+        return added;
     }
 
-    function loaderUrl(id) {
-        return 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6#';
-    }
-
-    function loadTitle(id, target) {
-        fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id))
-            .then(function (response) { return response.ok ? response.json() : null; })
-            .then(function (data) { if (data && data.title) target.textContent = data.title; })
+    function fetchTitle(item, target) {
+        if (item.title) return;
+        fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(watchUrl(item.id)))
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                if (!d || !d.title) return;
+                item.title = d.title;
+                target.textContent = d.title;
+                save();
+            })
             .catch(function () {});
     }
 
-    function renderFallback(urls) {
-        fallbackRoot.replaceChildren();
-        var ids = [];
-        urls.forEach(function (url) {
-            var id = youtubeVideoId(url);
-            if (id && ids.indexOf(id) === -1) ids.push(id);
+    function card(item, index) {
+        var li = el('li', 'mt-fallback-item' + (item.done ? ' is-done' : ''));
+
+        var video = el('div', 'mt-fallback-video');
+        var player = document.createElement('iframe');
+        player.src = 'https://www.youtube-nocookie.com/embed/' + item.id;
+        player.title = 'Vista previa ' + (index + 1);
+        player.loading = 'lazy';
+        player.allow = 'encrypted-media; picture-in-picture';
+        player.allowFullscreen = true;
+        video.appendChild(player);
+        li.appendChild(video);
+
+        var body = el('div', 'mt-fallback-body');
+        var head = el('div', 'mt-item-head');
+        var title = el('p', 'mt-fallback-title', item.title || 'Video ' + item.id);
+        var remove = el('button', 'mt-remove', '×');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', 'Quitar de la lista');
+        remove.addEventListener('click', function () {
+            items = items.filter(function (other) { return other.id !== item.id; });
+            save();
+            render();
         });
-        if (!ids.length) {
-            fallbackRoot.hidden = true;
-            return;
-        }
-        var head = makeElement('div', 'mt-fallback-head');
-        head.appendChild(makeElement('h3', '', 'Descargá desde acá'));
-        head.appendChild(makeElement('p', '', 'Nuestro motor no respondió, así que usamos el botón de loader.to.'));
-        fallbackRoot.appendChild(head);
-
-        ids.forEach(function (id, index) {
-            var item = makeElement('article', 'mt-fallback-item');
-
-            var video = makeElement('div', 'mt-fallback-video');
-            var player = document.createElement('iframe');
-            player.src = 'https://www.youtube-nocookie.com/embed/' + id;
-            player.title = 'Vista previa ' + (index + 1);
-            player.loading = 'lazy';
-            player.allow = 'encrypted-media; picture-in-picture';
-            player.allowFullscreen = true;
-            video.appendChild(player);
-            item.appendChild(video);
-
-            var body = makeElement('div', 'mt-fallback-body');
-            var title = makeElement('p', 'mt-fallback-title', (index + 1) + '. Video ' + id);
-            body.appendChild(title);
-            loadTitle(id, title);
-
-            var button = document.createElement('iframe');
-            button.className = 'mt-fallback-button';
-            button.src = loaderButtonUrl(id);
-            button.title = 'Descargar MP3 ' + (index + 1);
-            button.setAttribute('scrolling', 'no');
-            body.appendChild(button);
-
-            var more = document.createElement('details');
-            more.className = 'mt-fallback-more';
-            more.appendChild(makeElement('summary', '', '¿No descarga? Otras opciones'));
-            var links = makeElement('div', 'mt-fallback-links');
-            [
-                ['Abrir loader.to', loaderUrl(id)],
-                ['Y2mate', 'https://www.y2mate.com/es/youtube/' + id],
-                ['X2convert', 'https://www.youtubex2.com/watch?v=' + id],
-                ['Savefrom', 'https://www.ssyoutube.com/watch?v=' + id],
-                ['Flvto', 'https://www.flyoutube.com/watch?v=' + id]
-            ].forEach(function (pair) {
-                var link = makeElement('a', '', pair[0]);
-                link.href = pair[1];
-                link.target = '_blank';
-                link.rel = 'noopener noreferrer';
-                links.appendChild(link);
-            });
-            more.appendChild(links);
-            body.appendChild(more);
-
-            item.appendChild(body);
-            fallbackRoot.appendChild(item);
-        });
-        fallbackRoot.hidden = false;
-    }
-
-    async function analyzeLinks() {
-        var urls = readUrls();
-        if (!urls.length) return showMessage('Pegá al menos un enlace.', true);
-        if (urls.length > 30) return showMessage('El máximo por tanda es de 30 enlaces.', true);
-        if (urls.some(function (url) { return !validYoutubeUrl(url); })) {
-            return showMessage('Hay enlaces inválidos. Se aceptan URLs HTTPS de youtube.com y youtu.be.', true);
-        }
-
-        var signature = currentSignature(urls);
-        var includePlaylists = playlistInput.checked;
-        var results = new Array(urls.length);
-        var errors = [];
-        var failedUrls = [];
-        var nextIndex = 0;
-        var completed = 0;
-
-        analyzeButton.disabled = true;
-        analyzeButton.textContent = 'Analizando…';
-        invalidatePreview();
-        renderFallback([]);
-        showMessage('Analizando ' + urls.length + ' enlace(s)…', false);
-
-        async function worker() {
-            while (true) {
-                var index = nextIndex++;
-                if (index >= urls.length) return;
-                try {
-                    var response = await fetch(api + '/info', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({ url: urls[index], no_playlist: !includePlaylists })
-                    });
-                    var data = await response.json().catch(function () { return {}; });
-                    if (!response.ok) throw new Error(data.error || 'No se pudo analizar el enlace (' + response.status + ').');
-                    if (!data || typeof data !== 'object' || !data.title) throw new Error('El motor devolvió metadatos incompletos.');
-
-                    var entries = Array.isArray(data.entries) ? data.entries : [];
-                    var maxItems = Number(data.max_items);
-                    if (!Number.isFinite(maxItems) || maxItems <= 0) maxItems = entries.length;
-                    var selected = new Set();
-                    if (data.type === 'playlist') {
-                        entries.filter(function (entry) {
-                            return !entry.too_long && Number.isInteger(Number(entry.index)) && Number(entry.index) > 0;
-                        }).slice(0, maxItems).forEach(function (entry) { selected.add(Number(entry.index)); });
-                    }
-                    results[index] = { url: urls[index], info: data, selected: selected, maxItems: maxItems };
-                } catch (error) {
-                    errors.push('Enlace ' + (index + 1) + ': ' + error.message);
-                    failedUrls.push(urls[index]);
-                }
-                completed += 1;
-                showMessage('Analizando ' + completed + ' de ' + urls.length + ' enlaces…', false);
-            }
-        }
-
-        try {
-            await Promise.all(Array.from({ length: Math.min(3, urls.length) }, worker));
-            if (errors.length) throw new Error(errors.join(' '));
-            if (signature !== currentSignature(readUrls())) throw new Error('Los enlaces cambiaron durante el análisis. Volvé a analizarlos.');
-            previews = results;
-            analyzedSignature = signature;
-            renderPreview();
-            showMessage('Análisis listo. Revisá la selección y comenzá la descarga.', false);
-        } catch (error) {
-            invalidatePreview();
-            showMessage(error.message, true);
-            renderFallback(failedUrls.length ? failedUrls : urls);
-        } finally {
-            analyzeButton.disabled = false;
-            analyzeButton.textContent = 'Analizar enlaces';
-        }
-    }
-
-    function createCard(job) {
-        var card = makeElement('article', 'mt-job');
-        var head = makeElement('div', 'mt-job-head');
-        var title = makeElement('div', 'mt-job-title', job.title || job.item_title || 'Preparando descarga…');
-        var status = makeElement('div', 'mt-job-status', 'En cola');
-        var progress = document.createElement('progress');
-        progress.max = 1;
-        progress.value = 0;
-        progress.setAttribute('aria-label', 'Progreso de la descarga');
-        var meta = makeElement('div', 'mt-job-meta', 'Esperando al motor de descarga');
-        var actions = makeElement('div', 'mt-job-actions');
-        var cancel = makeElement('button', 'mt-cancel', 'Cancelar');
-        cancel.type = 'button';
-        cancel.addEventListener('click', function () {
-            cancelJob(job.id, cancel);
-        });
-
         head.appendChild(title);
-        head.appendChild(status);
-        actions.appendChild(cancel);
-        card.appendChild(head);
-        card.appendChild(progress);
-        card.appendChild(meta);
-        card.appendChild(actions);
-        jobsRoot.insertBefore(card, emptyState);
-        cards.set(job.id, {
-            card: card,
-            title: title,
-            status: status,
-            progress: progress,
-            meta: meta,
-            actions: actions,
-            cancel: cancel,
-            link: null
+        head.appendChild(remove);
+        body.appendChild(head);
+        fetchTitle(item, title);
+
+        var button = document.createElement('iframe');
+        button.className = 'mt-fallback-button';
+        button.src = 'https://p.savenow.to/api/button/?url=' + watchUrl(item.id) + '&f=mp3&color=3B82F6';
+        button.title = 'Descargar MP3 ' + (index + 1);
+        button.setAttribute('scrolling', 'no');
+        body.appendChild(button);
+
+        var more = document.createElement('details');
+        more.className = 'mt-fallback-more';
+        more.open = true;
+        more.appendChild(el('summary', '', '¿No descarga? Otras opciones'));
+        var links = el('div', 'mt-fallback-links');
+        [
+            ['Loader.to', 'https://loader.to/api/button/?url=' + encodeURIComponent(watchUrl(item.id)) + '&f=mp3&color=3B82F6#'],
+            ['Y2mate', 'https://www.y2mate.com/es/youtube/' + item.id],
+            ['X2convert', 'https://www.youtubex2.com/watch?v=' + item.id],
+            ['Savefrom', 'https://www.ssyoutube.com/watch?v=' + item.id],
+            ['Flvto', 'https://www.flyoutube.com/watch?v=' + item.id]
+        ].forEach(function (pair) {
+            var a = el('a', '', pair[0]);
+            a.href = pair[1];
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            links.appendChild(a);
         });
-        return cards.get(job.id);
-    }
+        more.appendChild(links);
+        body.appendChild(more);
 
-    function updateCard(job) {
-        jobs.set(job.id, job);
-        var view = cards.get(job.id) || createCard(job);
-        var labels = {
-            queued: 'En cola',
-            running: job.stage || 'Descargando',
-            done: job.stage || 'Listo',
-            error: 'Error',
-            cancelled: 'Cancelado'
-        };
-        var percent = job.progress === null || job.progress === undefined
-            ? 0
-            : Math.max(0, Math.min(100, Math.round(Number(job.progress) * 100)));
-
-        view.title.textContent = job.title || job.item_title || view.title.textContent;
-        view.status.textContent = labels[job.status] || job.status || 'Procesando';
-        view.progress.value = percent / 100;
-        view.meta.textContent = [
-            percent + '%',
-            formatSpeed(job.speed),
-            formatEta(job.eta),
-            job.item_count > 1 ? 'Elemento ' + (job.item_index || 1) + ' de ' + job.item_count : '',
-            job.files && job.files.length ? job.files.length + ' archivo(s)' : ''
-        ].filter(Boolean).join(' · ');
-
-        if (job.status === 'done') {
-            view.cancel.disabled = true;
-            view.cancel.textContent = 'Completado';
-            if (!view.link) {
-                view.link = makeElement('a', 'mt-link', 'Descargar archivo');
-                view.link.href = api + '/jobs/' + encodeURIComponent(job.id) + '/file';
-                view.link.setAttribute('download', '');
-                view.actions.insertBefore(view.link, view.cancel);
-            }
-        } else if (job.status === 'error') {
-            view.cancel.disabled = true;
-            view.cancel.textContent = 'Falló';
-            view.meta.textContent = job.error || 'No se pudo completar la descarga.';
-        } else if (job.status === 'cancelled') {
-            view.cancel.disabled = true;
-            view.cancel.textContent = 'Cancelado';
-        } else {
-            view.cancel.disabled = false;
-        }
-
-        if (job.status === 'done') {
-            view.progress.value = 1;
-        }
-        emptyState.hidden = jobs.size > 0;
-        countLabel.textContent = jobs.size + (jobs.size === 1 ? ' trabajo' : ' trabajos');
-        saveIds();
-    }
-
-    async function cancelJob(id, button) {
-        button.disabled = true;
-        try {
-            var response = await fetch(api + '/jobs/' + encodeURIComponent(id), {
-                method: 'DELETE',
-                headers: { 'Accept': 'application/json' }
-            });
-            var data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'No se pudo cancelar.');
-            var current = jobs.get(id) || { id: id };
-            current.status = 'cancelled';
-            current.stage = 'Cancelada';
-            updateCard(current);
-            showMessage('Descarga cancelada.', false);
-            await syncJobs();
-        } catch (error) {
-            showMessage(error.message, true);
-            button.disabled = false;
-        }
-    }
-
-    async function syncJobs() {
-        if (polling || jobs.size === 0) return;
-        var ids = Array.from(jobs.keys()).filter(function (id) {
-            var job = jobs.get(id);
-            return job && ['done', 'error', 'cancelled'].indexOf(job.status) === -1;
+        var check = el('label', 'mt-done');
+        var box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = item.done;
+        box.addEventListener('change', function () {
+            item.done = box.checked;
+            li.classList.toggle('is-done', item.done);
+            save();
+            updateCount();
         });
-        if (!ids.length) return;
-        polling = true;
-        try {
-            var response = await fetch(api + '/jobs?ids=' + encodeURIComponent(ids.join(',')), {
-                headers: { 'Accept': 'application/json' },
-                cache: 'no-store'
-            });
-            var data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'No se pudo consultar la cola.');
-            var received = new Set((data.jobs || []).map(function (job) { return job.id; }));
-            (data.jobs || []).forEach(updateCard);
-            ids.forEach(function (id) {
-                if (!received.has(id)) {
-                    var previous = jobs.get(id);
-                    if (previous) {
-                        updateCard(Object.assign({}, previous, {
-                            status: 'error',
-                            error: 'La descarga expiró o ya no está disponible.'
-                        }));
-                    }
-                }
-            });
-        } catch (error) {
-            showMessage(error.message, true);
-        } finally {
-            polling = false;
-        }
+        check.appendChild(box);
+        check.appendChild(document.createTextNode(' Ya lo descargué'));
+        body.appendChild(check);
+
+        li.appendChild(body);
+        return li;
     }
 
-    analyzeButton.addEventListener('click', analyzeLinks);
-    urlInput.addEventListener('input', invalidatePreview);
-    playlistInput.addEventListener('change', invalidatePreview);
+    function updateCount() {
+        var done = items.filter(function (item) { return item.done; }).length;
+        count.textContent = done + ' de ' + items.length + ' descargadas';
+        bar.hidden = !items.length;
+    }
 
-    form.addEventListener('submit', async function (event) {
+    function render() {
+        list.replaceChildren.apply(list, items.map(card));
+        updateCount();
+    }
+
+    form.addEventListener('submit', function (event) {
         event.preventDefault();
-        showMessage('', false);
-        var urls = readUrls();
-        if (!previews.length || analyzedSignature !== currentSignature(urls)) {
-            showMessage('Analizá los enlaces antes de iniciar la descarga.', true);
-            return;
-        }
-
-        var batch = previews.slice();
-        var created = 0;
-        submitButton.disabled = true;
-        submitButton.textContent = 'Iniciando…';
-        analyzeButton.disabled = true;
-        try {
-            for (var index = 0; index < batch.length; index += 1) {
-                var preview = batch[index];
-                var isPlaylist = playlistInput.checked && preview.info.type === 'playlist';
-                var items = isPlaylist ? Array.from(preview.selected).sort(function (a, b) { return a - b; }) : [];
-                if (isPlaylist && !items.length) throw new Error('Seleccioná al menos un elemento de la lista "' + preview.info.title + '".');
-
-                var response = await fetch(api + '/jobs', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                    body: JSON.stringify({
-                        url: preview.url,
-                        format: formatInput.value,
-                        quality: qualityInput.value,
-                        playlist: isPlaylist,
-                        items: items,
-                        title: String(preview.info.title || '').slice(0, 300),
-                        embed: true
-                    })
-                });
-                var data = await response.json().catch(function () { return {}; });
-                if (!response.ok) throw new Error(data.error || 'El motor rechazó una de las descargas.');
-                updateCard(data);
-                created += 1;
-            }
-            urlInput.value = '';
-            invalidatePreview();
-            showMessage(created + (created === 1 ? ' descarga añadida a la cola.' : ' descargas añadidas a la cola.'), false);
-        } catch (error) {
-            if (created) {
-                urlInput.value = '';
-                invalidatePreview();
-                showMessage(created + ' descarga(s) ya están en la cola. El siguiente enlace falló: ' + error.message, true);
-            } else {
-                showMessage(error.message, true);
-                renderFallback(readUrls());
-            }
-        } finally {
-            submitButton.textContent = 'Iniciar descargas';
-            analyzeButton.disabled = false;
-            if (previews.length) updateSubmitState();
-            await syncJobs();
-        }
+        if (!input.value.trim()) return;
+        if (addLinks(input.value)) input.value = '';
     });
 
-    try {
-        var stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
-        if (Array.isArray(stored)) {
-            stored.filter(function (id) {
-                return typeof id === 'string' && /^[A-Za-z0-9_-]{12,64}$/.test(id);
-            }).forEach(function (id) {
-                updateCard({ id: id, status: 'queued', title: 'Recuperando descarga…' });
-            });
-        }
-    } catch (error) {
-        try { localStorage.removeItem(storageKey); } catch (storageError) { /* Storage unavailable. */ }
-    }
+    input.addEventListener('paste', function (event) {
+        var text = (event.clipboardData || window.clipboardData).getData('text');
+        if (!text) return;
+        event.preventDefault();
+        if (!addLinks(text)) input.value = text.trim();
+    });
 
-    syncJobs();
-    window.setInterval(syncJobs, 2500);
+    document.getElementById('mt-clear').addEventListener('click', function () {
+        if (!window.confirm('¿Vaciar la lista?')) return;
+        items = [];
+        save();
+        render();
+        msg.textContent = '';
+    });
+
+    render();
 })();
 </script>
 @endsection
