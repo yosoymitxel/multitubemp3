@@ -6,8 +6,8 @@
     @php
         $seoTitle = trim(strip_tags($__env->yieldContent('title', 'Descargar audio de YouTube y playlists')));
         $seoDescription = trim(strip_tags($__env->yieldContent('descripcion', 'Aplicación web para preparar descargas de audio desde videos y listas de reproducción de YouTube.')));
-        $seoCanonical = url('/');
-        $seoImage = asset('images/social/multitubemp3-og.png');
+        $seoCanonical = rtrim(secure_url('/'), '/') . '/';
+        $seoImage = secure_asset('images/social/multitubemp3-og.png');
         $seoSchema = [
             '@context' => 'https://schema.org',
             '@graph' => [

@@ -15,6 +15,7 @@ class SeoMetadataTest extends TestCase
             ->assertSee('rel="canonical"', false)
             ->assertSee('property="og:site_name"', false)
             ->assertSee('property="og:image"', false)
+            ->assertSee('property="og:image:secure_url"', false)
             ->assertSee('property="og:image:width" content="1200"', false)
             ->assertSee('property="og:image:height" content="630"', false)
             ->assertSee('summary_large_image', false)
@@ -36,12 +37,20 @@ class SeoMetadataTest extends TestCase
 
         $manifest = json_decode(file_get_contents(public_path('site.webmanifest')), true, 512, JSON_THROW_ON_ERROR);
         foreach ($manifest['icons'] as $icon) {
-            $this->assertFileExists(public_path(ltrim($icon['src'], '/')));
+            $path = public_path(ltrim($icon['src'], '/'));
+            $this->assertFileExists($path);
+
+            $dimensions = getimagesize($path);
+            [$width, $height] = array_map('intval', explode('x', $icon['sizes']));
+            $this->assertSame($width, $dimensions[0]);
+            $this->assertSame($height, $dimensions[1]);
         }
 
         $this->assertFileExists(public_path('favicon.svg'));
         $this->assertGreaterThan(0, filesize(public_path('favicon.ico')));
-        $this->assertFileExists(public_path('images/icons/apple-touch-icon.png'));
+        $appleIcon = getimagesize(public_path('images/icons/apple-touch-icon.png'));
+        $this->assertSame(180, $appleIcon[0]);
+        $this->assertSame(180, $appleIcon[1]);
         $this->assertFileExists(public_path('images/social/multitubemp3-og.png'));
 
         $dimensions = getimagesize(public_path('images/social/multitubemp3-og.png'));
