@@ -483,10 +483,10 @@ https://youtu.be/..." required></textarea>
             frame.src = 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6';
             frame.title = 'Descargar MP3 de ' + id;
             frame.loading = 'lazy';
-            frame.setAttribute('referrerpolicy', 'no-referrer');
             item.appendChild(frame);
             var links = makeElement('div', 'mt-fallback-links');
             [
+                ['Loader.to', frame.src],
                 ['Y2mate', 'https://www.y2mate.com/es/youtube/' + id],
                 ['X2convert', 'https://www.youtubex2.com/watch?v=' + id],
                 ['Savefrom', 'https://www.ssyoutube.com/watch?v=' + id],
