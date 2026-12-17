@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\DownloadEngineController;
+use App\Http\Controllers\YoutubeListController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -19,3 +20,5 @@ Route::prefix('download-engine')
         Route::get('/jobs/{id}/file', [DownloadEngineController::class, 'file'])
             ->where('id', '[A-Za-z0-9_-]+');
     });
+
+Route::get('/youtube-ids', YoutubeListController::class)->middleware('throttle:30,1');

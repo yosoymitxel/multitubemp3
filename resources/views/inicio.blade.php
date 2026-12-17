@@ -198,6 +198,8 @@
     #multitube-downloader .mt-add input { flex: 1; min-width: 0; min-height: 48px; padding: .6rem .85rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 1rem; }
     #multitube-downloader .mt-add .mt-submit { width: auto; margin: 0; padding: 0 1.25rem; }
     #multitube-downloader .mt-message:empty { display: none; }
+    #multitube-downloader .mt-related { display: inline-flex; align-items: center; gap: .5rem; margin: .85rem 0 0; font-weight: 500; color: #334155; }
+    #multitube-downloader .mt-related input { width: 1.1rem; height: 1.1rem; accent-color: var(--mt-accent); }
     #multitube-downloader .mt-bar { display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-top: 1.25rem; color: #475569; font-size: .9rem; font-variant-numeric: tabular-nums; }
     #multitube-downloader .mt-list { list-style: none; margin: 0; padding: 0; }
     #multitube-downloader .mt-item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
@@ -222,6 +224,10 @@
             <input id="mt-url" type="text" inputmode="url" autocomplete="off" placeholder="Pegá uno o varios enlaces de YouTube">
             <button class="mt-submit" type="submit">Agregar</button>
         </form>
+        <label class="mt-related" for="mt-rel">
+            <input id="mt-rel" type="checkbox">
+            Agregar también las músicas relacionadas
+        </label>
         <p id="mt-msg" class="mt-message" role="status" aria-live="polite"></p>
     </div>
 
@@ -244,6 +250,7 @@
     var list = document.getElementById('mt-list');
     var bar = document.getElementById('mt-bar');
     var count = document.getElementById('mt-count');
+    var relInput = document.getElementById('mt-rel');
     var items = load();
 
     function load() {
@@ -261,7 +268,8 @@
         return node;
     }
 
-    function videoId(value) {
+    // Devuelve { id, list } de un enlace de YouTube, o null si no es de YouTube.
+    function parseLink(value) {
         try {
             var url = new URL(value.indexOf('://') === -1 ? 'https://' + value : value);
             var host = url.hostname.replace(/^(www|m|music)\./, '');
@@ -271,33 +279,58 @@
                 id = url.searchParams.get('v') || '';
                 var parts = url.pathname.split('/');
                 if (!id && ['shorts', 'embed', 'live', 'v'].indexOf(parts[1]) !== -1) id = parts[2] || '';
-            }
-            return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
+            } else return null;
+            var list = url.searchParams.get('list') || '';
+            id = /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
+            list = /^[A-Za-z0-9_-]{2,64}$/.test(list) ? list : '';
+            return id || list ? { id: id, list: list } : null;
         } catch (e) {
-            return '';
+            return null;
         }
+    }
+
+    function fetchIds(query) {
+        return fetch('/api/youtube-ids?' + query, { headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) { return d && d.ids ? d.ids : null; })
+            .catch(function () { return null; });
     }
 
     function watchUrl(id) { return 'https://www.youtube.com/watch?v=' + id; }
 
-    function addLinks(text) {
-        var added = 0, bad = 0, repeated = 0;
-        text.split(/[\s,]+/).filter(Boolean).forEach(function (piece) {
-            var id = videoId(piece);
-            if (!id) { bad++; return; }
+    async function addLinks(text) {
+        var added = 0, bad = 0, repeated = 0, failed = 0;
+        var related = relInput.checked;
+        var pieces = text.split(/[\s,]+/).filter(Boolean);
+        msg.classList.remove('is-error');
+        msg.textContent = 'Cargando…';
+
+        function push(id) {
             if (items.some(function (item) { return item.id === id; })) { repeated++; return; }
-            if (items.length >= MAX) { bad++; return; }
+            if (items.length >= MAX) return;
             items.push({ id: id, title: '', done: false });
             added++;
-        });
+        }
+
+        for (var i = 0; i < pieces.length; i++) {
+            var link = parseLink(pieces[i]);
+            if (!link) { bad++; continue; }
+            if (link.list || related) {
+                var ids = await fetchIds(link.list ? 'list=' + link.list : 'v=' + link.id);
+                if (ids) { ids.forEach(push); continue; }
+                failed++;
+            }
+            if (link.id) push(link.id);
+        }
         save();
         render();
         var notes = [];
-        if (bad) notes.push(bad === 1 ? 'Un enlace no es de un video de YouTube.' : bad + ' enlaces no son de videos de YouTube.');
+        if (bad) notes.push(bad === 1 ? 'Un enlace no es de YouTube.' : bad + ' enlaces no son de YouTube.');
+        if (failed) notes.push('YouTube no devolvió la lista de ' + (failed === 1 ? 'un enlace.' : failed + ' enlaces.'));
         if (repeated) notes.push(repeated === 1 ? 'Uno ya estaba en la lista.' : repeated + ' ya estaban en la lista.');
         if (items.length >= MAX) notes.push('La lista llega hasta ' + MAX + ' canciones.');
         msg.textContent = notes.join(' ');
-        msg.classList.toggle('is-error', bad > 0);
+        msg.classList.toggle('is-error', bad > 0 || failed > 0);
         return added;
     }
 
@@ -400,17 +433,19 @@
         updateCount();
     }
 
-    form.addEventListener('submit', function (event) {
+    form.addEventListener('submit', async function (event) {
         event.preventDefault();
-        if (!input.value.trim()) return;
-        if (addLinks(input.value)) input.value = '';
+        var text = input.value.trim();
+        if (!text) return;
+        input.value = '';
+        if (!(await addLinks(text))) input.value = text;
     });
 
-    input.addEventListener('paste', function (event) {
+    input.addEventListener('paste', async function (event) {
         var text = (event.clipboardData || window.clipboardData).getData('text');
         if (!text) return;
         event.preventDefault();
-        if (!addLinks(text)) input.value = text.trim();
+        if (!(await addLinks(text))) input.value = text.trim();
     });
 
     document.getElementById('mt-clear').addEventListener('click', function () {
