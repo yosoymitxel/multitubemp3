@@ -109,10 +109,23 @@
     #multitube-downloader .mt-track-text { display: block; min-width: 0; overflow-wrap: anywhere; }
     #multitube-downloader .mt-track-name { display: block; color: #172033; }
     #multitube-downloader .mt-track-duration { display: block; margin-top: .15rem; color: #64748b; font-size: .8rem; }
-    #multitube-downloader .mt-fallback { margin-top: 1rem; }
-    #multitube-downloader .mt-fallback-item { border: 1px solid #dbe3ef; border-radius: 9px; padding: .75rem; margin-top: .75rem; background: #fff; }
+    #multitube-downloader .mt-fallback { margin-top: 1.25rem; }
+    #multitube-downloader .mt-fallback-head h3 { margin: 0; font-size: 1.05rem; font-weight: 700; color: #172033; }
+    #multitube-downloader .mt-fallback-head p { margin: .25rem 0 0; color: #64748b; font-size: .875rem; }
+    #multitube-downloader .mt-fallback-item { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 1rem; align-items: start; border: 1px solid #dbe3ef; border-radius: 12px; padding: .875rem; margin-top: .75rem; background: #fff; transition: border-color .2s ease, box-shadow .2s ease; }
+    #multitube-downloader .mt-fallback-item:hover { border-color: #bfd3f5; box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
+    #multitube-downloader .mt-fallback-video { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #0f172a; }
+    #multitube-downloader .mt-fallback-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    #multitube-downloader .mt-fallback-body { min-width: 0; display: flex; flex-direction: column; gap: .6rem; }
+    #multitube-downloader .mt-fallback-title { margin: 0; font-size: .95rem; font-weight: 600; color: #172033; overflow-wrap: anywhere; }
+    #multitube-downloader .mt-fallback-button { width: 100%; height: 56px; border: 0; border-radius: 8px; overflow: hidden; background: #3B82F6; }
+    #multitube-downloader .mt-fallback-more summary { cursor: pointer; color: #1d4ed8; font-size: .875rem; width: fit-content; }
     #multitube-downloader .mt-fallback-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
-    #multitube-downloader .mt-fallback-links a { min-height: 44px; display: inline-flex; align-items: center; padding: .45rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; color: #1d4ed8; }
+    #multitube-downloader .mt-fallback-links a { min-height: 40px; display: inline-flex; align-items: center; padding: .35rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; color: #334155; font-size: .875rem; text-decoration: none; transition: border-color .15s ease, color .15s ease; }
+    #multitube-downloader .mt-fallback-links a:hover { border-color: #3B82F6; color: #1d4ed8; }
+    @media (max-width: 640px) {
+        #multitube-downloader .mt-fallback-item { grid-template-columns: 1fr; }
+    }
     #multitube-downloader .mt-job-head {
         display: flex;
         justify-content: space-between;
@@ -461,7 +474,18 @@ https://youtu.be/..." required></textarea>
         }
     }
 
-    // Respaldo: botones externos por ID del video, para cuando el motor propio no responde.
+    // Respaldo: botón de loader.to por ID del video, para cuando el motor propio no responde.
+    function loaderUrl(id) {
+        return 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6#';
+    }
+
+    function loadTitle(id, target) {
+        fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id))
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .then(function (data) { if (data && data.title) target.textContent = data.title; })
+            .catch(function () {});
+    }
+
     function renderFallback(urls) {
         fallbackRoot.replaceChildren();
         var ids = [];
@@ -473,14 +497,42 @@ https://youtu.be/..." required></textarea>
             fallbackRoot.hidden = true;
             return;
         }
-        fallbackRoot.appendChild(makeElement('h3', 'h5 mb-1', 'Descarga alternativa'));
-        fallbackRoot.appendChild(makeElement('p', 'mt-preview-meta', 'Nuestro motor no respondió. Estos servicios externos descargan por el ID del video.'));
-        ids.forEach(function (id) {
-            var item = makeElement('div', 'mt-fallback-item');
-            item.appendChild(makeElement('p', 'mt-preview-meta', 'Video ' + id));
+        var head = makeElement('div', 'mt-fallback-head');
+        head.appendChild(makeElement('h3', '', 'Descargá desde acá'));
+        head.appendChild(makeElement('p', '', 'Nuestro motor no respondió, así que usamos el botón de loader.to.'));
+        fallbackRoot.appendChild(head);
+
+        ids.forEach(function (id, index) {
+            var item = makeElement('article', 'mt-fallback-item');
+
+            var video = makeElement('div', 'mt-fallback-video');
+            var player = document.createElement('iframe');
+            player.src = 'https://www.youtube-nocookie.com/embed/' + id;
+            player.title = 'Vista previa ' + (index + 1);
+            player.loading = 'lazy';
+            player.allow = 'encrypted-media; picture-in-picture';
+            player.allowFullscreen = true;
+            video.appendChild(player);
+            item.appendChild(video);
+
+            var body = makeElement('div', 'mt-fallback-body');
+            var title = makeElement('p', 'mt-fallback-title', (index + 1) + '. Video ' + id);
+            body.appendChild(title);
+            loadTitle(id, title);
+
+            var button = document.createElement('iframe');
+            button.className = 'mt-fallback-button';
+            button.src = loaderUrl(id);
+            button.title = 'Descargar MP3 ' + (index + 1);
+            button.setAttribute('scrolling', 'no');
+            body.appendChild(button);
+
+            var more = document.createElement('details');
+            more.className = 'mt-fallback-more';
+            more.appendChild(makeElement('summary', '', '¿No descarga? Otras opciones'));
             var links = makeElement('div', 'mt-fallback-links');
             [
-                ['Loader.to', 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6'],
+                ['Abrir loader.to', loaderUrl(id)],
                 ['Y2mate', 'https://www.y2mate.com/es/youtube/' + id],
                 ['X2convert', 'https://www.youtubex2.com/watch?v=' + id],
                 ['Savefrom', 'https://www.ssyoutube.com/watch?v=' + id],
@@ -492,7 +544,10 @@ https://youtu.be/..." required></textarea>
                 link.rel = 'noopener noreferrer';
                 links.appendChild(link);
             });
-            item.appendChild(links);
+            more.appendChild(links);
+            body.appendChild(more);
+
+            item.appendChild(body);
             fallbackRoot.appendChild(item);
         });
         fallbackRoot.hidden = false;
