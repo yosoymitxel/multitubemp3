@@ -111,7 +111,6 @@
     #multitube-downloader .mt-track-duration { display: block; margin-top: .15rem; color: #64748b; font-size: .8rem; }
     #multitube-downloader .mt-fallback { margin-top: 1rem; }
     #multitube-downloader .mt-fallback-item { border: 1px solid #dbe3ef; border-radius: 9px; padding: .75rem; margin-top: .75rem; background: #fff; }
-    #multitube-downloader .mt-fallback-item iframe { width: 100%; height: 64px; border: 0; }
     #multitube-downloader .mt-fallback-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
     #multitube-downloader .mt-fallback-links a { min-height: 44px; display: inline-flex; align-items: center; padding: .45rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; color: #1d4ed8; }
     #multitube-downloader .mt-job-head {
@@ -479,14 +478,9 @@ https://youtu.be/..." required></textarea>
         ids.forEach(function (id) {
             var item = makeElement('div', 'mt-fallback-item');
             item.appendChild(makeElement('p', 'mt-preview-meta', 'Video ' + id));
-            var frame = document.createElement('iframe');
-            frame.src = 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6';
-            frame.title = 'Descargar MP3 de ' + id;
-            frame.loading = 'lazy';
-            item.appendChild(frame);
             var links = makeElement('div', 'mt-fallback-links');
             [
-                ['Loader.to', frame.src],
+                ['Loader.to', 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6'],
                 ['Y2mate', 'https://www.y2mate.com/es/youtube/' + id],
                 ['X2convert', 'https://www.youtubex2.com/watch?v=' + id],
                 ['Savefrom', 'https://www.ssyoutube.com/watch?v=' + id],
