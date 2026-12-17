@@ -378,6 +378,7 @@
 
         var button = document.createElement('iframe');
         button.className = 'mt-fallback-button';
+        button.loading = 'lazy';
         button.src = 'https://p.savenow.to/api/button/?url=' + watchUrl(item.id) + '&f=mp3&color=3B82F6';
         button.title = 'Descargar MP3 ' + (index + 1);
         button.setAttribute('scrolling', 'no');
