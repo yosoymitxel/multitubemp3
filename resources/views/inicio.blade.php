@@ -109,6 +109,11 @@
     #multitube-downloader .mt-track-text { display: block; min-width: 0; overflow-wrap: anywhere; }
     #multitube-downloader .mt-track-name { display: block; color: #172033; }
     #multitube-downloader .mt-track-duration { display: block; margin-top: .15rem; color: #64748b; font-size: .8rem; }
+    #multitube-downloader .mt-fallback { margin-top: 1rem; }
+    #multitube-downloader .mt-fallback-item { border: 1px solid #dbe3ef; border-radius: 9px; padding: .75rem; margin-top: .75rem; background: #fff; }
+    #multitube-downloader .mt-fallback-item iframe { width: 100%; height: 64px; border: 0; }
+    #multitube-downloader .mt-fallback-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+    #multitube-downloader .mt-fallback-links a { min-height: 44px; display: inline-flex; align-items: center; padding: .45rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; color: #1d4ed8; }
     #multitube-downloader .mt-job-head {
         display: flex;
         justify-content: space-between;
@@ -225,6 +230,7 @@ https://youtu.be/..." required></textarea>
     </div>
 
     <div id="download-message" class="mt-message" role="status" aria-live="polite"></div>
+    <div id="download-fallback" class="mt-fallback" hidden></div>
 
     <div class="mt-section-title">
         <h3 class="h5 mb-0">Cola de descargas</h3>
@@ -256,6 +262,7 @@ https://youtu.be/..." required></textarea>
     var analyzeButton = document.getElementById('download-analyze');
     var previewRoot = document.getElementById('download-preview');
     var message = document.getElementById('download-message');
+    var fallbackRoot = document.getElementById('download-fallback');
     var jobsRoot = document.getElementById('download-jobs');
     var emptyState = document.getElementById('download-empty');
     var countLabel = document.getElementById('download-count');
@@ -438,6 +445,65 @@ https://youtu.be/..." required></textarea>
         updateSubmitState();
     }
 
+    function youtubeVideoId(value) {
+        try {
+            var url = new URL(value);
+            var host = url.hostname.toLowerCase();
+            var id = '';
+            if (host === 'youtu.be') id = url.pathname.split('/')[1] || '';
+            else if (url.searchParams.get('v')) id = url.searchParams.get('v');
+            else {
+                var parts = url.pathname.split('/');
+                if (['shorts', 'embed', 'live', 'v'].indexOf(parts[1]) !== -1) id = parts[2] || '';
+            }
+            return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
+        } catch (error) {
+            return '';
+        }
+    }
+
+    // Respaldo: botones externos por ID del video, para cuando el motor propio no responde.
+    function renderFallback(urls) {
+        fallbackRoot.replaceChildren();
+        var ids = [];
+        urls.forEach(function (url) {
+            var id = youtubeVideoId(url);
+            if (id && ids.indexOf(id) === -1) ids.push(id);
+        });
+        if (!ids.length) {
+            fallbackRoot.hidden = true;
+            return;
+        }
+        fallbackRoot.appendChild(makeElement('h3', 'h5 mb-1', 'Descarga alternativa'));
+        fallbackRoot.appendChild(makeElement('p', 'mt-preview-meta', 'Nuestro motor no respondió. Estos servicios externos descargan por el ID del video.'));
+        ids.forEach(function (id) {
+            var item = makeElement('div', 'mt-fallback-item');
+            item.appendChild(makeElement('p', 'mt-preview-meta', 'Video ' + id));
+            var frame = document.createElement('iframe');
+            frame.src = 'https://loader.to/api/button/?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id) + '&f=mp3&color=3B82F6';
+            frame.title = 'Descargar MP3 de ' + id;
+            frame.loading = 'lazy';
+            frame.setAttribute('referrerpolicy', 'no-referrer');
+            item.appendChild(frame);
+            var links = makeElement('div', 'mt-fallback-links');
+            [
+                ['Y2mate', 'https://www.y2mate.com/es/youtube/' + id],
+                ['X2convert', 'https://www.youtubex2.com/watch?v=' + id],
+                ['Savefrom', 'https://www.ssyoutube.com/watch?v=' + id],
+                ['Flvto', 'https://www.flyoutube.com/watch?v=' + id]
+            ].forEach(function (pair) {
+                var link = makeElement('a', '', pair[0]);
+                link.href = pair[1];
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                links.appendChild(link);
+            });
+            item.appendChild(links);
+            fallbackRoot.appendChild(item);
+        });
+        fallbackRoot.hidden = false;
+    }
+
     async function analyzeLinks() {
         var urls = readUrls();
         if (!urls.length) return showMessage('Pegá al menos un enlace.', true);
@@ -450,12 +516,14 @@ https://youtu.be/..." required></textarea>
         var includePlaylists = playlistInput.checked;
         var results = new Array(urls.length);
         var errors = [];
+        var failedUrls = [];
         var nextIndex = 0;
         var completed = 0;
 
         analyzeButton.disabled = true;
         analyzeButton.textContent = 'Analizando…';
         invalidatePreview();
+        renderFallback([]);
         showMessage('Analizando ' + urls.length + ' enlace(s)…', false);
 
         async function worker() {
@@ -484,6 +552,7 @@ https://youtu.be/..." required></textarea>
                     results[index] = { url: urls[index], info: data, selected: selected, maxItems: maxItems };
                 } catch (error) {
                     errors.push('Enlace ' + (index + 1) + ': ' + error.message);
+                    failedUrls.push(urls[index]);
                 }
                 completed += 1;
                 showMessage('Analizando ' + completed + ' de ' + urls.length + ' enlaces…', false);
@@ -501,6 +570,7 @@ https://youtu.be/..." required></textarea>
         } catch (error) {
             invalidatePreview();
             showMessage(error.message, true);
+            renderFallback(failedUrls.length ? failedUrls : urls);
         } finally {
             analyzeButton.disabled = false;
             analyzeButton.textContent = 'Analizar enlaces';
@@ -707,6 +777,7 @@ https://youtu.be/..." required></textarea>
                 showMessage(created + ' descarga(s) ya están en la cola. El siguiente enlace falló: ' + error.message, true);
             } else {
                 showMessage(error.message, true);
+                renderFallback(readUrls());
             }
         } finally {
             submitButton.textContent = 'Iniciar descargas';
