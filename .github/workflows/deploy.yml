@@ -116,9 +116,19 @@ jobs:
             echo "::notice::Movido a $B: $(echo $MOVE | sed "s#$D##g" | tr '\n' ' ')"
           fi
 
-          # Primera subida (sin la marca .multitubemp3): un zip y un instalador de una sola vez, en vez de miles de archivos.
+          PREV=""
+          if echo "$LIST" | grep -qx "${D}.multitubemp3"; then
+            PREV=$(ftp "cat ${D}.multitubemp3" 2>/dev/null | grep -oE '^[0-9a-f]{40}' || true)
+            git cat-file -e "${PREV:-x}^{commit}" 2>/dev/null || PREV=a46348e  # instalado con el zip de a46348e
+          fi
+          # Si cambian las dependencias, vendor se reemplaza entero con el zip: subirlo por FTP es lento,
+          # compara solo por tamaño y deja en el servidor los paquetes viejos (y sus inodos).
+          DEPS=no
+          if [ -n "$PREV" ] && git diff --name-only "$PREV" HEAD | grep -qE '^(composer\.(json|lock)|deploy/prune-vendor\.sh)$'; then DEPS=yes; fi
+
+          # Primera subida o dependencias nuevas: un zip y un instalador de una sola vez, en vez de miles de archivos.
           # InfinityFree pide JavaScript para abrir páginas, así que el instalador se abre a mano en el navegador.
-          if ! echo "$LIST" | grep -qx "${D}.multitubemp3"; then
+          if [ -z "$PREV" ] || [ "$DEPS" = yes ]; then
             mkdir -p _deploy/laravel && cp _env/.env _deploy/laravel/.env
             TOK=$(openssl rand -hex 12)
             (cd _deploy && zip -qr9 "../multitubemp3-$TOK.zip" .)
@@ -132,10 +142,7 @@ jobs:
             exit 0
           fi
 
-          # Después: solo lo que cambió desde el commit de la marca. mirror compara por tamaño y se salteaba
-          # cambios del mismo tamaño. Si cambian las dependencias, se compara todo vendor por tamaño.
-          PREV=$(ftp "cat ${D}.multitubemp3" 2>/dev/null | grep -oE '^[0-9a-f]{40}' || true)
-          git cat-file -e "${PREV:-x}^{commit}" 2>/dev/null || PREV=a46348e  # instalado con el zip de a46348e
+          # Después: solo lo que cambió desde el commit de la marca.
           echo "Desde $PREV"
           map() { case "$1" in
             public/web.config|bootstrap/cache/*) ;;
@@ -152,12 +159,6 @@ jobs:
             else CMDS="$CMDS rm -f \"${D}$r\";"; fi
             N=$((N+1))
           done <<< "$(git diff --name-only --no-renames "$PREV" HEAD)"
-          if git diff --name-only "$PREV" HEAD | grep -qE '^(composer\.(json|lock)|deploy/prune-vendor\.sh)$'; then
-            for v in autoload.php composer/autoload_classmap.php composer/autoload_files.php composer/autoload_namespaces.php composer/autoload_psr4.php composer/autoload_real.php composer/autoload_static.php composer/installed.php composer/installed.json; do
-              [ -f "_deploy/laravel/vendor/$v" ] && CMDS="$CMDS put \"_deploy/laravel/vendor/$v\" -o \"${D}laravel/vendor/$v\";"
-            done
-            CMDS="mirror -R --no-perms --ignore-time --parallel=3 --verbose=1 ./_deploy/laravel/vendor/ ${D}laravel/vendor/; $CMDS"
-          fi
           echo "$N archivos cambiados"
           if [ -n "$CMDS" ]; then
             for i in 1 2 3 4 5; do
