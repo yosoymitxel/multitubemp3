@@ -316,7 +316,7 @@
             var link = parseLink(pieces[i]);
             if (!link) { bad++; continue; }
             if (link.list || related) {
-                var ids = await fetchIds(link.list ? 'list=' + link.list : 'v=' + link.id);
+                var ids = await fetchIds((link.list ? 'list=' + link.list + (link.id ? '&' : '') : '') + (link.id ? 'v=' + link.id : ''));
                 if (ids) { ids.forEach(push); continue; }
                 failed++;
             }

@@ -28,9 +28,18 @@ class YoutubeListController extends Controller
             return response()->json(['message' => 'Falta el video o la lista.'], 422);
         }
 
-        $url = $list
-            ? 'https://www.youtube.com/playlist?list=' . $list
-            : 'https://www.youtube.com/watch?v=' . $video;
+        // Los mix (RD…) no tienen página de playlist: se leen desde el video con la lista abierta.
+        if ($list && !$video && strncmp($list, 'RD', 2) === 0 && preg_match('/^[A-Za-z0-9_-]{11}$/', substr($list, 2, 11))) {
+            $video = substr($list, 2, 11);
+        }
+
+        if ($list && $video) {
+            $url = 'https://www.youtube.com/watch?v=' . $video . '&list=' . $list;
+        } elseif ($list) {
+            $url = 'https://www.youtube.com/playlist?list=' . $list;
+        } else {
+            $url = 'https://www.youtube.com/watch?v=' . $video;
+        }
 
         $ids = Cache::remember('yt-ids:' . sha1($url), 3600, function () use ($url, $video) {
             try {
