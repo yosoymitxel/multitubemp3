@@ -1,0 +1,36 @@
+# Borra en InfinityFree los respaldos que dejó la primera subida (/respaldo-htdocs-<fecha>) y htdocs/t.php.
+# Se corre a mano desde Actions. Solo toca nombres con esa forma exacta.
+name: Limpiar respaldos InfinityFree
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-infinityfree
+  cancel-in-progress: false
+
+jobs:
+  limpiar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Borrar respaldos y t.php
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          set -e
+          sudo apt-get install -y -qq lftp >/dev/null
+          OPTS="set ftp:ssl-force true; set ftp:ssl-protect-data true; set net:max-retries 4; set net:timeout 30; set ftp:passive-mode true;"
+          ftp() { lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" -e "$OPTS $1; bye"; }
+          ROOT=$(ftp "cls -1 /") || { echo "::error::No pude entrar por FTP"; exit 1; }
+          DEL=$(echo "$ROOT" | grep -E '^/respaldo-htdocs-[0-9]{8}-[0-9]{6}/$' || true)
+          CMDS=""
+          for d in $DEL; do CMDS="$CMDS rm -r $d;"; done
+          ftp "cls -1 /htdocs/" | grep -qx "/htdocs/t.php" && CMDS="$CMDS rm /htdocs/t.php;"
+          [ -n "$CMDS" ] && ftp "$CMDS"
+          echo "::notice::Borrado: $(echo $DEL | tr '\n' ' ') $(echo "$CMDS" | grep -o t.php || true)"
+          echo "::notice::Raíz ahora: $(ftp 'cls -1 /' | tr '\n' ' ')"
