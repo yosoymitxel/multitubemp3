@@ -1,20 +1,15 @@
 {
     "private": true,
     "scripts": {
-        "dev": "npm run development",
-        "development": "mix",
-        "watch": "mix watch",
-        "watch-poll": "mix watch -- --watch-options-poll=1000",
-        "hot": "mix watch --hot",
-        "prod": "npm run production",
-        "production": "mix --production"
+        "dev": "vite build --mode development",
+        "build": "vite build",
+        "prod": "npm run build",
+        "production": "npm run build"
     },
     "devDependencies": {
-        "autoprefixer": "^10.3.4",
-        "axios": "^1.7.4",
-        "laravel-mix": "^6.0.6",
-        "lodash": "^4.17.19",
+        "autoprefixer": "^10.4.20",
         "postcss": "^8.5.34",
-        "tailwindcss": "^2.2.12"
+        "tailwindcss": "^3.4.19",
+        "vite": "^7.0.0"
     }
 }
