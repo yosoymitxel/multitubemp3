@@ -119,7 +119,10 @@
     #multitube-downloader .mt-fallback-body { min-width: 0; display: flex; flex-direction: column; gap: .6rem; }
     #multitube-downloader .mt-fallback-title { margin: 0; font-size: .95rem; font-weight: 600; color: #172033; overflow-wrap: anywhere; }
     #multitube-downloader .mt-fallback-button { width: 100%; height: 56px; border: 0; border-radius: 8px; overflow: hidden; background: #3B82F6; }
-    #multitube-downloader .mt-fallback-more summary { cursor: pointer; color: #1d4ed8; font-size: .875rem; width: fit-content; }
+    #multitube-downloader .mt-fallback-more summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; color: #1d4ed8; font-size: .875rem; width: fit-content; list-style: none; }
+    #multitube-downloader .mt-fallback-more summary::-webkit-details-marker { display: none; }
+    #multitube-downloader .mt-fallback-more summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); transition: transform .15s ease; }
+    #multitube-downloader .mt-fallback-more[open] summary::after { transform: translateY(2px) rotate(225deg); }
     #multitube-downloader .mt-fallback-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
     #multitube-downloader .mt-fallback-links a { min-height: 40px; display: inline-flex; align-items: center; padding: .35rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; color: #334155; font-size: .875rem; text-decoration: none; transition: border-color .15s ease, color .15s ease; }
     #multitube-downloader .mt-fallback-links a:hover { border-color: #3B82F6; color: #1d4ed8; }
