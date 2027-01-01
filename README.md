@@ -1,43 +1,28 @@
-# MultitubeMP3: Descarga y convierte fácilmente tu música favorita
+# MultiTubeMP3
 
-**MultitubeMP3** es una aplicación web desarrollada con el framework Laravel que te permite descargar y convertir videos de Youtube a formato MP3. Funciona de manera similar a las páginas web "Youtube to mp3 converter" (Convertidor de Youtube a mp3) con una ventaja clave: **la descarga simultánea de múltiples canciones**. 
+Baja el audio de varios videos o playlists de YouTube en una sola cola. Pegás los enlaces, elegís formato y calidad, y seguís el avance de cada uno.
 
-# Web Oficial
-https://multitubemp3.free.nf/
+**[Abrir la web](https://multitubemp3.free.nf/)**
 
-## Características:
+![Formulario para agregar enlaces a la cola](https://raw.githubusercontent.com/yosoymitxel/yosoymitxel/main/capturas/multitube.webp)
 
-* Descarga y convierte vídeos de Youtube a MP3.
-* Soporta la descarga de múltiples canciones a la vez.
-* Interfaz amigable y fácil de usar.
+Usalo solo con contenido tuyo o que tengas permiso para descargar.
 
-## Instalación:
+## Correrlo en tu máquina
 
-La instalación de MultitubeMP3 requiere un servidor web con PHP y Composer instalados. Los pasos específicos pueden variar dependiendo de tu configuración, pero en general se resumen a:
+Con Docker, que también levanta el motor de descargas:
 
-1. Clonar el repositorio de MultitubeMP3.
-2. Ejecutar `composer install` para instalar las dependencias.
-3. Configurar el servidor web para apuntar a la carpeta del proyecto.
-4. Crear un archivo `.env` (copiando de `.env.example`) y configurando las variables de entorno necesarias.
-5. `php artisan key:generate`
+```bash
+git clone https://github.com/yosoymitxel/multitubemp3
+cd multitubemp3
+cp .env.example .env
+docker compose up -d --build
+docker compose exec app composer install
+docker compose exec app php artisan key:generate
+```
 
-## Uso:
+Queda en http://localhost:8989.
 
-Una vez instalado, podrás acceder a la aplicación web de MultitubeMP3 desde tu navegador. La interfaz te permitirá pegar las URLs de los videos de Youtube que deseas descargar y convertir. Luego, podrás iniciar el proceso de descarga y conversión, y finalmente acceder a los archivos MP3 obtenidos.
+## Con qué está hecho
 
-# Se recomienda uso de navegadores con adblock como brave
-https://brave.com/es/download/
-
-
-# Dockerizado con:
-https://github.com/especializati/setup-docker-laravel
-
-
-# Nota importante:
-
-Descargar y convertir videos de Youtube puede estar sujeto a restricciones de copyright dependiendo de los videos específicos. Utiliza MultitubeMP3 de manera responsable y solo con contenido que te pertenezca o del cual tengas los derechos de uso.
-
-
-# Contribuyendo a MultitubeMP3
-
-¿Quieres colaborar con el desarrollo de MultitubeMP3? ¡Genial! El proyecto se encuentra disponible en un repositorio público, por lo que puedes contribuir reportando errores, sugiriendo mejoras e incluso añadiendo nuevas funcionalidades. Revisa la documentación del proyecto para conocer las guías de contribución.
+Laravel 12 y PHP 8.2, Tailwind y Vite. Las descargas las hace [YTDL-UI](https://github.com/justayden/ytdl-ui) en un contenedor aparte, con yt-dlp y FFmpeg. Cómo se conectan y qué límites tiene está en [docs/DOWNLOADER-ENGINE.md](docs/DOWNLOADER-ENGINE.md).
